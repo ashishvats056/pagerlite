@@ -181,24 +181,65 @@ func (e *Engine) buildMessage(ctx context.Context, cfg *config.Config, g group, 
 	return msg, nil
 }
 
-// fallThroughNote describes the failed earlier step that made this one due.
+// fallThroughNote describes the failure that made this page due: the
+// person's previous step on this level, or, for a level's first step, the
+// previous level when every page there failed.
 func (e *Engine) fallThroughNote(ctx context.Context, notes []store.Notification) string {
 	for _, n := range notes {
-		if n.Step == 0 {
-			continue
-		}
 		all, err := e.store.ForIncident(ctx, n.IncidentID)
 		if err != nil {
 			continue
 		}
-		for _, p := range all {
-			if p.Kind == n.Kind && p.UserID == n.UserID && p.Level == n.Level && p.Loop == n.Loop &&
-				p.Step == n.Step-1 && p.Status == store.NoteFailed {
-				return fmt.Sprintf("%s delivery failed (%s)", p.Channel, p.LastError)
+		if n.Step > 0 {
+			cfg := e.Config()
+			for _, p := range all {
+				sameStep := p.Kind == n.Kind && p.Level == n.Level && p.Loop == n.Loop && p.Step == n.Step-1
+				mine := p.UserID == n.UserID || isTeamChannel(cfg, p.Channel)
+				if sameStep && mine && p.Status == store.NoteFailed {
+					return failedText(p)
+				}
 			}
+			continue
+		}
+		if note := previousLevelNote(all, n); note != "" {
+			return note
 		}
 	}
 	return ""
+}
+
+// previousLevelNote returns a note when every page of the level before n's
+// failed, naming the last failure.
+func previousLevelNote(all []store.Notification, n store.Notification) string {
+	before := func(p store.Notification) bool {
+		return p.Loop < n.Loop || (p.Loop == n.Loop && p.Level < n.Level)
+	}
+	var prev []store.Notification
+	for _, p := range all {
+		if p.Kind != n.Kind || !before(p) {
+			continue
+		}
+		if len(prev) > 0 && (p.Loop != prev[0].Loop || p.Level != prev[0].Level) {
+			if p.Loop < prev[0].Loop || (p.Loop == prev[0].Loop && p.Level < prev[0].Level) {
+				continue // an even earlier level
+			}
+			prev = nil // a later level than the ones collected so far
+		}
+		prev = append(prev, p)
+	}
+	if len(prev) == 0 {
+		return ""
+	}
+	for _, p := range prev {
+		if p.Status != store.NoteFailed {
+			return ""
+		}
+	}
+	return fmt.Sprintf("level %d could not reach anyone, %s", prev[0].Level+1, failedText(prev[len(prev)-1]))
+}
+
+func failedText(p store.Notification) string {
+	return fmt.Sprintf("%s delivery failed (%s)", p.Channel, p.LastError)
 }
 
 func (e *Engine) recordResult(ctx context.Context, g group, notes []store.Notification, sendErr error, now time.Time) error {

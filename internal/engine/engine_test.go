@@ -32,6 +32,7 @@ users:
 channels:
   sms: {type: fake, to: phone}
   call: {type: fake, to: phone}
+  team: {type: slack}
 schedules:
   primary: {start: "2026-01-01 00:00", rotation: weekly, members: [alice]}
 policies:
@@ -42,11 +43,26 @@ policies:
   nocontact:
     levels:
       - {targets: ["user:carl"], notify: [sms, call@1m], escalate_after: 10m}
+  unreachable:
+    levels:
+      - {targets: ["user:carl"], notify: [sms, call@1m], escalate_after: 10m}
+      - {targets: ["user:bob"], notify: [sms], escalate_after: 10m}
+  teamwide:
+    levels:
+      - {targets: ["user:alice", "user:bob"], notify: [team, sms@5m], escalate_after: 10m}
+  looping:
+    repeat: 2
+    levels:
+      - {targets: ["user:carl"], notify: [sms], escalate_after: 15m}
+      - {targets: ["user:carl"], notify: [call], escalate_after: 15m}
 heartbeats:
   - {name: cron, tokens: ["bbbbbbbbbbbbbbbbbbbbbbbbbbbb"], interval: 5m}
 routes:
   - {match: {labels: {env: staging}}, drop: true}
   - {match: {labels: {team: carl}}, policy: nocontact}
+  - {match: {labels: {team: unreachable}}, policy: unreachable}
+  - {match: {labels: {team: all}}, policy: teamwide}
+  - {match: {labels: {team: looping}}, policy: looping}
   - policy: default
 `
 
@@ -78,13 +94,14 @@ func (f fakeNotifier) Send(_ context.Context, to notify.Recipient, msg notify.Me
 func (f fakeNotifier) IsCall() bool { return f.call }
 
 type harness struct {
-	t        *testing.T
-	e        *Engine
-	now      time.Time
-	mu       sync.Mutex
-	sent     []sent
-	smsFails int
-	quietHB  bool // stop pinging the "cron" heartbeat (only the heartbeat test)
+	t         *testing.T
+	e         *Engine
+	now       time.Time
+	mu        sync.Mutex
+	sent      []sent
+	smsFails  int
+	teamFails int
+	quietHB   bool // stop pinging the "cron" heartbeat (only the heartbeat test)
 }
 
 func newHarness(t *testing.T) *harness {
@@ -103,6 +120,7 @@ func newHarness(t *testing.T) *harness {
 	notifiers := map[string]notify.Notifier{
 		"sms":  fakeNotifier{name: "sms", mu: &h.mu, log: &h.sent, fails: &h.smsFails},
 		"call": fakeNotifier{name: "call", call: true, mu: &h.mu, log: &h.sent, fails: &zero},
+		"team": fakeNotifier{name: "team", mu: &h.mu, log: &h.sent, fails: &h.teamFails},
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	h.e, err = New(cfg, notifiers, st, log, Options{Now: func() time.Time { return h.now }})

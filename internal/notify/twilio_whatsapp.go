@@ -21,7 +21,7 @@ import (
 //	auth_token: ${TWILIO_TOKEN}
 //	from: "+15550001111"           # WhatsApp-enabled sender
 //	content_sid: HX...             # approved alert template
-//	content_variables: {"1": headline, "2": ack_url}
+//	content_variables: {"1": headline, "2": note, "3": ack_url}
 //	resolved_content_sid: ""       # optional; empty = no resolve notices
 //	resolved_content_variables: {} # optional; default {"1": headline}
 //	api_base: ""                   # for testing or regional endpoints

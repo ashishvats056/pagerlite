@@ -26,7 +26,7 @@ const whatsappCloudBase = "https://graph.facebook.com"
 //	template: pager_alert             # approved template name
 //	resolved_template: ""             # optional; empty = no resolve notices
 //	language: en
-//	body_params: [headline, ack_url]  # fills {{1}}, {{2}}, ...
+//	body_params: [headline, note, ack_url]  # fills {{1}}, {{2}}, {{3}}
 //	resolved_body_params: [headline]
 //	quick_reply_buttons: true         # template has buttons Acknowledge, Resolve
 //	api_version: v21.0
@@ -97,7 +97,7 @@ func (s *whatsappCloudSettings) applyDefaults() error {
 		s.APIVersion = "v21.0"
 	}
 	if len(s.BodyParams) == 0 {
-		s.BodyParams = []string{"headline", "ack_url"}
+		s.BodyParams = []string{"headline", "note", "ack_url"}
 	}
 	if len(s.ResolvedBodyParams) == 0 {
 		s.ResolvedBodyParams = []string{"headline"}

@@ -5,7 +5,8 @@ instance and brings its own monitoring tools and notification providers.
 
 ## Goals
 
-1. **Light**: one static Go binary + one SQLite file, ~20 MB RAM. No Redis, queue or DB server.
+1. **Light**: one static Go binary (~14 MB) + one SQLite file, about 20–25 MB of memory when
+   idle (measured). No Redis, queue or DB server.
 2. **Easy to understand**: one YAML file holds everything an org configures; small
    packages, each readable in one sitting; every package starts with a comment explaining it.
 3. **Low integration effort**: monitoring tools only need a webhook URL; any provider can be
@@ -29,6 +30,7 @@ monitoring tool ──POST /hooks/{integration}/{token}──► ingest parser (
    engine.Tick (every tick_interval, or kicked right away)
      escalate: policy → level → targets (schedule|user) → notify steps ("whatsapp", "call@2m")
                failed step ⇒ next step due now (fall-through); escalate_after ⇒ next level; repeat
+               every page of a level failed ⇒ next level now (within a pass); slack once per level
      dispatch: due notifications grouped per person+channel
                bundle window → hourly cap (delay, never drop) → Send → retry 10s/30s → failed
      heartbeats, watchdog ping, retention purge
@@ -64,8 +66,18 @@ monitoring tool ──POST /hooks/{integration}/{token}──► ingest parser (
   marked exhausted (still open, no more pages).
 - **delivery**: provider API error → retry after 10 s and 30 s → `failed`. A failed step makes
   the person's next step due at once, and that message carries a note
-  ("whatsapp delivery failed (HTTP 400)"). Failures that only surface later (carrier
-  filtering, unanswered call) are covered by the step delays.
+  ("whatsapp delivery failed (HTTP 400)"). When every page of a level has failed and no
+  step is left, the next level starts at once and its first page carries "level N could
+  not reach anyone, …". Failures that only surface later (carrier filtering, unanswered
+  call) are covered by the step delays. Channels whose text the org writes (templates)
+  carry the note only if the template includes it; `check` warns otherwise, and Exotel
+  calls (a fixed flow) cannot carry it at all.
+- **team channels**: a `slack` channel is posted once per level, not once per targeted
+  person; if it fails, every targeted person's next step falls through. `http`/`exec`
+  channels stay per person because their templates can address each person.
+- **early escalation** stays within a pass: the last level always waits for
+  `escalate_after`, so a short provider outage cannot use up `repeat` and exhaust an
+  incident.
 - **bundling**: the first page to a person on a channel goes out at once; later ones within
   `bundle_window` wait and go out as one message with one link that covers them all.
 - **cap**: over `max_notifications_per_user_per_hour`, pages wait a minute and retry, bundled.
@@ -86,6 +98,10 @@ monitoring tool ──POST /hooks/{integration}/{token}──► ingest parser (
 | Built-in sources are YAML presets run by one mapper | one code path to test; orgs can copy or override a preset for any tool |
 | Retry then fall through, plus step delays | API errors page faster on the next channel; delays cover failures that surface later |
 | The fall-through message names the failed channel | the person knows the other channel is broken |
+| A level where every page failed escalates at once (within a pass) | waiting out `escalate_after` with nobody reachable only delays the page; passes stay timed so an outage cannot exhaust the incident |
+| WhatsApp templates carry the note by default (`{{2}}`) | the most common second channel must say the first one failed |
+| Slack posts once per level | one Slack post per targeted person was noise |
+| No built-in WhatsApp call channel | Meta's Calling API needs per-user call permission and a WebRTC media session; too heavy for this design. Any provider API for it plugs in as `http`/`exec` |
 | Per-person bundling (30 s default) | alert storms become one call/message, not dozens |
 | Rate cap delays, never drops | a cap must not cause a missed page |
 | Last route must be a catch-all | no alert can be silently unrouted |

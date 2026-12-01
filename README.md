@@ -5,7 +5,8 @@ alerts to it; it works out who is on call and reaches them by **phone call,
 SMS, WhatsApp, Slack, email, or anything else with an API**, escalating until
 someone acknowledges.
 
-- **One static binary + one SQLite file.** ~20 MB RAM. No Redis, queue or DB server.
+- **One static binary + one SQLite file.** A ~14 MB binary using about 20–25 MB of memory
+  when idle. No Redis, queue or DB server.
 - **One YAML file** holds everything: people, rotations, escalation, routing, providers.
 - **Bring your own providers.** Twilio, Exotel, Meta WhatsApp Cloud, Slack and SMTP
   are built in; any other provider works through the generic `http` or `exec` channel.
@@ -40,6 +41,11 @@ monitoring tool ──POST /hooks/{integration}/{token}──► parse (preset o
   (`whatsapp`, then `call@2m`), and moves to the next level after `escalate_after`.
 - **Delivery failures:** a provider error is retried after 10 s and 30 s, then the next
   step goes out immediately and says what failed ("whatsapp delivery failed (HTTP 400)").
+  If every page of a level failed, the next level starts at once instead of waiting for
+  `escalate_after` (the last level still waits, so repeat passes keep their timing), and
+  its first page says the previous level could not reach anyone.
+  Channels with your own template (SMS `body_template`, WhatsApp templates, `http` body)
+  carry this note only if the template includes it; `pagerlite check` warns when one does not.
 - **Alert storms:** pages due to the same person within `bundle_window` go out as one
   message ("12 incidents: …") with one link that acks them all.
 - **Resolve notices** go to everyone who was paged by message (never by phone).
@@ -73,6 +79,11 @@ Docker:
 docker build -t pagerlite .
 docker run -d --name pagerlite --restart unless-stopped --env-file .env \
   -v $PWD/pager.yaml:/app/pager.yaml:ro -v pagerlite-data:/app/data -p 8080:8080 pagerlite
+
+# the other commands, in a throwaway container
+docker run --rm --env-file .env -v $PWD/pager.yaml:/app/pager.yaml:ro pagerlite check -config /app/pager.yaml
+docker run --rm --env-file .env -v $PWD/pager.yaml:/app/pager.yaml:ro pagerlite test -config /app/pager.yaml -user alice -channel sms
+docker run --rm pagerlite token
 ```
 
 Reload config without a restart: `kill -HUP <pid>` (or `docker kill -s HUP pagerlite`).
@@ -89,14 +100,14 @@ Everything lives in `pager.yaml`; see the fully commented
 
 | Section | What it holds |
 |---|---|
-| `server` | public URL, API tokens, bundling, rate cap, retention, redaction, watchdog |
+| `server` | public URL, API tokens, bundling, rate cap, ack link lifetime, retention, redaction, watchdog, proxy IP header, tick interval |
 | `users` | people and their contacts (`phone`, `whatsapp`, `email`, any key you like) |
 | `channels` | named ways to reach people; `type` picks the provider, `to` picks the contact key |
 | `schedules` | rotations (`daily`, `weekly`, `12h`…) with overrides |
 | `policies` | escalation levels: targets, notify steps, `escalate_after`, `repeat` |
 | `integrations` | inbound sources: a preset `type` or your own `mapping` |
-| `heartbeats` | "alert me if this stops pinging" checks |
-| `routes` | first-match rules: labels, severity, source, title regex, time windows → policy or drop |
+| `heartbeats` | "alert me if this stops pinging" checks (`interval`, `severity`, default critical) |
+| `routes` | first-match rules on integration, source, severity, labels (exact or `~regex`), `title_regex` and a `time` window (days, from–to, timezone) → policy or drop; examples in `pager.example.yaml` |
 
 ### Sources (integrations)
 
@@ -104,7 +115,7 @@ Everything lives in `pager.yaml`; see the fully commented
 |---|---|
 | `alertmanager` | webhook receiver, `send_resolved: true` |
 | `grafana` | contact point → webhook |
-| `datadog` | webhook integration with the payload in the preset comment |
+| `datadog` | webhook integration with the payload in the preset comment; Datadog tags arrive as one `tags` label (`"env:prod,team:db"`), so route on it with `~regex` |
 | `newrelic` | workflow → webhook destination with the payload in the preset comment |
 | `cloudwatch` | SNS topic → HTTPS subscription (auto-confirmed) |
 | `azure` | action group → webhook, common alert schema on |
@@ -114,31 +125,46 @@ Everything lives in `pager.yaml`; see the fully commented
 | `generic` | pagerlite's own JSON: `{dedup_key, title, summary, severity, action, labels, links}` |
 | `mapped` | any JSON: map the fields yourself |
 
-Presets live in [`internal/ingest/presets`](internal/ingest/presets); each file says
-which payload version it targets. Override any field of a preset with `mapping:`.
+Presets live in [`internal/ingest/presets`](internal/ingest/presets) (also on
+[GitHub](https://github.com/ashishvats056/pagerlite/tree/master/internal/ingest/presets)
+if you only have the binary); each file says which payload version it targets and, where
+the tool needs one, the payload to paste. Override any field of a preset with `mapping:`.
+The full mapping syntax is in [SETUP.md](SETUP.md#mapping-reference).
 
 ### Channels
 
 | `type` | Notes |
 |---|---|
-| `twilio_call` | reads the alert, "press 1 to acknowledge, 2 to resolve" |
+| `twilio_call` | reads the alert (and the fall-through note), "press 1 to acknowledge, 2 to resolve" |
 | `twilio_sms`, `twilio_whatsapp` | WhatsApp needs an approved Content template |
-| `exotel_call`, `exotel_sms` | call flow is built once in the Exotel dashboard (see SETUP.md); SMS supports DLT ids |
+| `exotel_call`, `exotel_sms` | the call plays a fixed flow built once in the Exotel dashboard (see SETUP.md): it does **not** read the alert, so pair it with a message step; SMS supports DLT ids |
 | `whatsapp_cloud` | Meta WhatsApp Cloud API with an approved template and Ack/Resolve quick-reply buttons |
-| `slack` | incoming webhook to a team channel |
+| `slack` | incoming webhook to a team channel; posted once per escalation level, not once per person |
 | `email` | SMTP with STARTTLS or implicit TLS |
 | `http` | **any** HTTP API (MSG91, Plivo, Gupshup, Telegram, Discord, Teams, ntfy, Pushover…) via a body template |
 | `exec` | **any** local command (Asterisk, GSM modem, in-house tool); data via env vars + JSON on stdin |
+
+**WhatsApp calls.** There is no built-in WhatsApp call channel. Meta's WhatsApp Business
+Calling API needs the person's prior permission for business-initiated calls and a live
+WebRTC media session, which a small pager cannot carry without becoming heavy. If your
+provider (or your own bridge) exposes "place a WhatsApp call" as an HTTP API or a command,
+plug it in as an `http` or `exec` channel and use it as a step like any other. Such a
+channel cannot take a keypress, so people ack from the link in a message step; for
+anything that must wake someone, use a regular phone call step (`twilio_call` or
+`exotel_call`).
 
 ## CLI
 
 ```
 pagerlite serve  -config pager.yaml   run
-pagerlite check  -config pager.yaml   validate, print webhook/callback URLs and warnings
+pagerlite check  -config pager.yaml   validate, print webhook/callback URLs (tokens masked) and warnings
 pagerlite test   -config pager.yaml -user alice -channel sms
 pagerlite oncall -config pager.yaml   who is on call now
 pagerlite token                       a fresh random token
+pagerlite version                     the build version
 ```
+
+`-config` defaults to `$PAGERLITE_CONFIG`, then `pager.yaml`.
 
 ## API
 
@@ -177,7 +203,11 @@ All under `/api`, with `Authorization: Bearer <server.api_tokens entry>`. Respon
 - One process, one instance. Use the watchdog URL so its own failure is noticed.
 - WhatsApp (Meta or Twilio) can only start conversations with **pre-approved templates**.
 - Indian SMS must match a **DLT-registered template**; use `body_template` (and the DLT ids
-  for Exotel). `pagerlite check` warns about this.
+  for Exotel). `pagerlite check` warns about this. DLT variables are often limited to about
+  30 characters, shorter than an ack link (unverified with a live DLT template); if your
+  template rejects the link, leave it out of SMS and rely on a WhatsApp or call step to ack.
+- No WhatsApp call channel is built in (see Channels).
+- Test pages (`pagerlite test`) carry no ack token: pressing 1 on a test call is rejected.
 - Some failures (carrier filtering, unanswered calls) only show up later, not as API
   errors; the next notify step covers them. Always include a call step for critical alerts.
 - CloudWatch: SNS message signatures are not verified; the URL token is the authentication.

@@ -15,6 +15,7 @@ server:
   redact: []                               # extra regexes scrubbed from alert text (card numbers always are)
   # client_ip_header: X-Forwarded-For      # behind a reverse proxy: its LAST value is used (the one
   #                                        # your proxy appends). Only set it if :8080 is not reachable directly.
+  # tick_interval: 5s                      # how often escalation runs; rarely needs changing
 
 # People. Contact keys are free-form; channels pick one with `to:`.
 users:
@@ -47,7 +48,8 @@ channels:
     auth_token: "${TWILIO_AUTH_TOKEN}"
     from: "+15550000000"
     # Indian numbers: the text must match a DLT-registered template.
-    # body_template: "Alert: {{.Headline}} Ack: {{.AckURL}} -ACME"
+    # Include {{.Note}} so a fall-through SMS says which channel failed.
+    # body_template: "Alert: {{.Headline}} {{.Note}} Ack: {{.AckURL}} -ACME"
 
   whatsapp:
     type: whatsapp_cloud
@@ -59,11 +61,11 @@ channels:
     template: incident_alert            # approved template, see SETUP.md
     resolved_template: incident_resolved
     language: en
-    body_params: [headline, ack_url]
+    body_params: [headline, note, ack_url]  # note = which channel failed before, "-" if none
 
   team-slack:
     type: slack
-    webhook_url: "${SLACK_WEBHOOK_URL}"   # no `to`: posts to the team channel
+    webhook_url: "${SLACK_WEBHOOK_URL}"   # no `to`: posts to the team channel, once per level
 
   # Any other provider, with no code. Example: MSG91 SMS.
   # msg91:
@@ -136,11 +138,21 @@ heartbeats:
   - name: nightly-backup
     tokens: ["${HOOK_TOKEN_BACKUP}"]
     interval: 25h
+    # severity: critical      # of the incident opened when pings stop (default critical)
 
 # First matching rule wins. The last rule must be a catch-all.
+# Match keys (all optional, all must match):
+#   integration: grafana          source: alertmanager      severity: [critical, error]
+#   labels: {env: prod, service: "~^api-"}   # exact value, or "~regex"
+#   title_regex: "(?i)disk"
+#   time: {timezone: Asia/Kolkata, days: [mon, tue, wed, thu, fri], from: "09:00", to: "18:00"}
+#         # from/to may wrap past midnight ("22:00" to "08:00"); no days = every day
 routes:
   - match: {labels: {env: staging}}
     drop: true
+  # Quiet hours: warnings at night only send messages.
+  # - match: {severity: [warning], time: {timezone: Asia/Kolkata, from: "22:00", to: "08:00"}}
+  #   policy: low-urgency
   - match:
       severity: [warning, info]
     policy: low-urgency

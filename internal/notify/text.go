@@ -49,7 +49,11 @@ func (m Message) Text(max int) string {
 	}
 	tail := ""
 	if m.Note != "" {
-		tail = "\nNote: " + m.Note
+		note := m.Note
+		if max > 0 {
+			note = OneLine(note, max/3) // never crowd out the headline
+		}
+		tail = "\nNote: " + note
 	}
 	if m.AckURL != "" && m.Kind != KindResolved {
 		tail += "\nAck/resolve: " + m.AckURL

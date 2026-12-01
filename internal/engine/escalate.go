@@ -16,6 +16,11 @@ import (
 //	level starts ── step0 (delay 0) ── step1 (delay 2m) ── ... ── escalate_after
 //	                     │ failed after retries?
 //	                     └──► step1 is due immediately (fall-through)
+//
+// When every page of a level has failed and no step is left to try, the
+// next level of the same pass starts at once instead of waiting for
+// escalate_after. The last level still waits, so a short provider outage
+// cannot use up the repeat passes and leave the incident exhausted.
 func (e *Engine) escalate(ctx context.Context, now time.Time) error {
 	incidents, err := e.store.Escalatable(ctx)
 	if err != nil {
@@ -43,12 +48,22 @@ func (e *Engine) escalateOne(ctx context.Context, inc store.Incident, now time.T
 	level := pol.Levels[levelIdx]
 
 	inc.Level = levelIdx // a reload may have removed levels
-	if err := e.planSteps(ctx, cfg, inc, level, now); err != nil {
+	unreachable, err := e.planSteps(ctx, cfg, inc, level, now)
+	if err != nil {
 		return err
 	}
-	if now.Before(inc.LevelStartedAt.Add(level.EscalateAfter.Duration)) {
+	early := unreachable && levelIdx+1 < len(pol.Levels)
+	if early {
+		e.log.Warn("every page of this level failed, escalating now", "id", inc.ID, "level", levelIdx+1)
+	} else if now.Before(inc.LevelStartedAt.Add(level.EscalateAfter.Duration)) {
 		return nil
 	}
+	return e.nextLevel(ctx, inc, pol, levelIdx, now)
+}
+
+// nextLevel starts the next level, the next pass, or marks the incident
+// exhausted after the last pass.
+func (e *Engine) nextLevel(ctx context.Context, inc store.Incident, pol config.Policy, levelIdx int, now time.Time) error {
 	next, loop := levelIdx+1, inc.Loop
 	if next >= len(pol.Levels) {
 		if loop >= pol.Repeat {
@@ -65,49 +80,91 @@ func (e *Engine) escalateOne(ctx context.Context, inc store.Incident, now time.T
 	return nil
 }
 
-// planSteps enqueues each person's notify steps whose time has come.
-func (e *Engine) planSteps(ctx context.Context, cfg *config.Config, inc store.Incident, level config.Level, now time.Time) error {
+type stepKey struct {
+	user string
+	step int
+}
+
+// planSteps enqueues each person's notify steps whose time has come. It
+// reports unreachable when every step of the level has been tried and all
+// of them failed.
+//
+// A team channel (Slack) is posted once per level, not once per targeted
+// person; when that post fails, every person's next step falls through.
+func (e *Engine) planSteps(ctx context.Context, cfg *config.Config, inc store.Incident, level config.Level,
+	now time.Time) (bool, error) {
 	users, errs := oncall.Resolve(cfg, level.Targets, inc.LevelStartedAt)
 	for _, err := range errs {
 		e.log.Error("resolve targets", "id", inc.ID, "err", err)
 	}
 	existing, err := e.store.ForIncident(ctx, inc.ID)
 	if err != nil {
-		return err
+		return false, err
 	}
-	type key struct {
-		user string
-		step int
-	}
-	have := map[key]store.Notification{}
-	for _, n := range existing {
-		if n.Kind == string(notify.KindAlert) && n.Level == inc.Level && n.Loop == inc.Loop {
-			have[key{n.UserID, n.Step}] = n
-		}
-	}
+	have, teamNote, allFailed := levelNotes(existing, inc)
+	waiting := false
 	for _, user := range users {
 		for i, raw := range level.Notify {
 			step, err := config.ParseStep(raw)
 			if err != nil {
 				continue // rejected at config load
 			}
-			if _, done := have[key{user, i}]; done {
+			team := isTeamChannel(cfg, step.Channel)
+			_, done := have[stepKey{user, i}]
+			if _, posted := teamNote[i]; done || (team && posted) {
 				continue
 			}
 			due := inc.LevelStartedAt.Add(step.Delay)
-			if prev, ok := have[key{user, i - 1}]; ok && prev.Status == store.NoteFailed &&
-				prev.FinishedAt != nil && prev.FinishedAt.Before(due) {
+			prev, ok := have[stepKey{user, i - 1}]
+			if !ok && i > 0 {
+				prev, ok = teamNote[i-1] // the level's one post to a team channel
+			}
+			if ok && prev.Status == store.NoteFailed && prev.FinishedAt != nil && prev.FinishedAt.Before(due) {
 				due = *prev.FinishedAt // fall through: previous channel gave up
 			}
 			if now.Before(due) {
+				waiting = true
 				continue
 			}
 			n := store.Notification{IncidentID: inc.ID, Kind: string(notify.KindAlert), UserID: user,
 				Channel: step.Channel, Level: inc.Level, Loop: inc.Loop, Step: i, NextAttemptAt: now, CreatedAt: now}
 			if _, err := e.store.Enqueue(ctx, n); err != nil {
-				return err
+				return false, err
 			}
+			if team {
+				teamNote[i] = n
+			}
+			waiting, allFailed = true, false // a new page is on its way
 		}
 	}
-	return nil
+	return len(have) > 0 && allFailed && !waiting, nil
+}
+
+// isTeamChannel reports whether a channel posts to a shared place rather
+// than to a person. Only slack does; http and exec channels may address
+// each person through their templates, so they are always per person.
+func isTeamChannel(cfg *config.Config, name string) bool {
+	return cfg.Channels[name].Type == "slack"
+}
+
+// levelNotes indexes the alert notifications of the incident's current
+// level and pass by person and step, and by step alone (used for team
+// channels, which have one notification per level), and reports whether
+// every one of them failed.
+func levelNotes(existing []store.Notification, inc store.Incident) (map[stepKey]store.Notification,
+	map[int]store.Notification, bool) {
+	have := map[stepKey]store.Notification{}
+	byStep := map[int]store.Notification{}
+	allFailed := true
+	for _, n := range existing {
+		if n.Kind != string(notify.KindAlert) || n.Level != inc.Level || n.Loop != inc.Loop {
+			continue
+		}
+		have[stepKey{n.UserID, n.Step}] = n
+		byStep[n.Step] = n // only consulted for team channels
+		if n.Status != store.NoteFailed {
+			allFailed = false
+		}
+	}
+	return have, byStep, allFailed
 }

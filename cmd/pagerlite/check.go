@@ -88,6 +88,7 @@ func warnings(cfg *config.Config, notifiers map[string]notify.Notifier) []string
 			}
 		}
 	}
+	out = append(out, noteWarnings(cfg)...)
 	sort.Strings(out)
 	return out
 }

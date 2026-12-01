@@ -238,3 +238,20 @@ func TestWhatsAppCloudWebhookRejects(t *testing.T) {
 		t.Error("webhook accepted without app_secret")
 	}
 }
+
+// By default the template carries the fall-through note as {{2}}, so a
+// person paged after another channel failed is told so.
+func TestWhatsAppCloudDefaultParamsCarryNote(t *testing.T) {
+	f := newFake(t, 200, `{}`)
+	n := mustBuild(t, "whatsapp_cloud", waYAML(f, ""))
+	msg := message(1, KindAlert)
+	msg.Note = "sms delivery failed (HTTP 503)"
+	if err := n.Send(context.Background(), recipient(), msg); err != nil {
+		t.Fatal(err)
+	}
+	want := `"parameters":[{"text":"[CRITICAL] DB down","type":"text"},` +
+		`{"text":"sms delivery failed (HTTP 503)","type":"text"},{"text":"` + testAckURL + `","type":"text"}]`
+	if body := string(f.last(t).Body); !strings.Contains(body, want) {
+		t.Errorf("default params should be headline, note, ack_url:\n%s", body)
+	}
+}

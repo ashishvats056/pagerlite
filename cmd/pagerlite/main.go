@@ -5,6 +5,9 @@
 //	pagerlite test   -config pager.yaml -user alice -channel sms   send a test page
 //	pagerlite oncall -config pager.yaml   show who is on call now
 //	pagerlite token                       print a new random token for the config
+//	pagerlite version                     print the version
+//
+// -config defaults to $PAGERLITE_CONFIG, then pager.yaml.
 package main
 
 import (

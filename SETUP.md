@@ -28,6 +28,8 @@ Collect and write down (not secrets):
    after 10 minutes everyone on the team gets a call.
 4. **Providers they already use or prefer** for voice, SMS, WhatsApp, chat, email.
    If none: Twilio (global) or Exotel (India) for calls/SMS; Meta WhatsApp Cloud API.
+   WhatsApp **calls** have no built-in channel (see README, Channels): if they want one,
+   ask which provider API places it and wire it as an `http` or `exec` channel.
 5. **Monitoring tools** that should page (Prometheus/Alertmanager, Grafana, Datadog, New
    Relic, CloudWatch, Azure Monitor, Google Cloud Monitoring, Sentry, Uptime Kuma,
    UptimeRobot, other).
@@ -47,13 +49,15 @@ Check: you have a filled list for 1–7 and the human confirmed it.
 Option A, binary (Linux/macOS):
 
 ```bash
-git clone <repo-url> pagerlite && cd pagerlite
-make build                       # needs Go 1.25+; or download a release binary
+git clone https://github.com/ashishvats056/pagerlite.git pagerlite && cd pagerlite
+make build                       # needs Go 1.25+
 sudo install -m 755 bin/pagerlite /usr/local/bin/pagerlite
 pagerlite version
 ```
 
-Option B, Docker: `docker build -t pagerlite .` (see README for `docker run`).
+Option B, Docker: `docker build -t pagerlite .`. Every `pagerlite …` command in this file
+then runs as `docker run --rm --env-file .env -v $PWD/pager.yaml:/app/pager.yaml:ro
+pagerlite <command> -config /app/pager.yaml` (README shows the long-running form).
 
 HTTPS: put it behind whatever the org already uses (Caddy, nginx, Traefik, a cloud load
 balancer, Cloudflare Tunnel). The proxy forwards to `:8080`. If the proxy appends the
@@ -81,6 +85,11 @@ Check: `curl -s https://<host>/healthz` will return `ok` once Phase 4 starts the
    (`alertmanager, grafana, datadog, newrelic, cloudwatch, azure, gcp, sentry,
    uptimekuma, uptimerobot, generic`) or `mapped` (Phase 6).
 9. `routes`: from Phase 1.6. The last route must be `- policy: <default policy>`.
+   Match keys: `integration`, `source`, `severity` (list), `labels` (exact value or
+   `"~regex"`), `title_regex`, and `time` (`timezone`, `days: [mon, tue…]`, `from`, `to`;
+   may wrap past midnight). Quiet hours, for example:
+   `- match: {severity: [warning], time: {timezone: Asia/Kolkata, from: "22:00", to: "08:00"}}`
+   then `policy: low-urgency`. See the commented routes in `pager.example.yaml`.
 10. Watchdog: create a free check at a dead-man's-switch service (e.g. healthchecks.io,
     period 1 minute, grace 3 minutes, alerting to someone's phone/email) and put its ping
     URL in `PAGER_WATCHDOG_URL`.
@@ -124,9 +133,15 @@ PrivateTmp=true
 WantedBy=multi-user.target
 ```
 
+Set `server.data_dir: /opt/pagerlite/data` in `pager.yaml` (or keep the default
+`./data`, which resolves to the same place through `WorkingDirectory`). Then, from the
+directory holding the `pager.yaml` and `.env` you wrote in Phase 3:
+
 ```bash
-sudo useradd --system --home /opt/pagerlite pagerlite
-sudo chown -R pagerlite: /opt/pagerlite && sudo chmod 600 /opt/pagerlite/.env
+sudo useradd --system --no-create-home --home-dir /opt/pagerlite --shell /usr/sbin/nologin pagerlite
+sudo install -d -o pagerlite -g pagerlite -m 700 /opt/pagerlite /opt/pagerlite/data
+sudo install -o pagerlite -g pagerlite -m 600 pager.yaml .env /opt/pagerlite/
+sudo nano /etc/systemd/system/pagerlite.service   # paste the unit above
 sudo systemctl daemon-reload && sudo systemctl enable --now pagerlite
 ```
 
@@ -144,6 +159,17 @@ pagerlite test -config pager.yaml -user <id> -channel <channel name>
 ```
 
 Check: the person confirms they received it. Do this for **every** channel and person.
+Test pages carry no ack token, so pressing 1 on a test call is rejected; that is expected.
+The real ack path is checked in Phase 8.
+
+**The fall-through note.** When a step fails, the next one tells the person
+("sms delivery failed (HTTP 503)"). Built-in texts include it. If you write your own text
+(`body_template`, an `http` `body`, WhatsApp template variables), include it: `{{.Note}}`
+in Go templates, the field `note` in WhatsApp variables (sent as `-` when empty).
+`pagerlite check` warns for every channel that can get a fall-through page without it.
+
+Every provider channel also takes `api_base` (default: the provider's public API), only
+for a regional endpoint or a test server.
 
 ### Twilio (`twilio_call`, `twilio_sms`, `twilio_whatsapp`)
 Keys (* required):
@@ -151,12 +177,15 @@ Keys (* required):
   `body_template`, `max_length` (320)
 - `twilio_call`: `account_sid`*, `auth_token`*, `from`*, `machine_detection` (false)
 - `twilio_whatsapp`: `account_sid`*, `auth_token`*, `from`*, `content_sid`* (approved
-  Content template), `content_variables` (e.g. `{"1": headline, "2": ack_url}`),
+  Content template), `content_variables` (recommended `{"1": headline, "2": note, "3": ack_url}`),
   `resolved_content_sid` (empty = no resolve notices), `resolved_content_variables`
   (default `{"1": headline}`). Variable values: `headline, summary, ack_url, severity, count, note`.
-Calls read the alert and accept **1 = acknowledge, 2 = resolve**. Twilio posts the
+Calls read the alert (and the fall-through note) and accept **1 = acknowledge, 2 = resolve**. Twilio posts the
 keypress to `{public_url}/cb/<channel>/…` automatically; nothing to configure.
 India: SMS to +91 needs DLT registration through Twilio and a matching `body_template`.
+DLT variables are often capped at about 30 characters, shorter than an ack link
+(unverified); if the link is rejected, leave it out and let a WhatsApp or call step carry
+the ack.
 
 ### Exotel (`exotel_call`, `exotel_sms`)
 Keys (* required):
@@ -165,7 +194,9 @@ Keys (* required):
 - `exotel_call`: `caller_id`* (your Exophone), `flow_url`*, `time_limit` (5m), `time_out` (30s)
 - `exotel_sms`: `from`*, `dlt_entity_id`, `dlt_template_id`, `body_template`, `max_length` (320)
 
-Exotel calls run a flow built once in the Exotel dashboard (manual step for the human):
+Exotel calls run a flow built once in the Exotel dashboard (manual step for the human).
+The flow is fixed: the call does **not** read the alert or the fall-through note, so
+always pair `exotel_call` with a message step that carries the details.
 1. App Bazaar → new flow: **Greeting** ("You have a production alert. Press 1 to
    acknowledge, 2 to resolve.") → **Gather** (1 digit) → **Passthru** to
    `{public_url}/cb/<channel name>/`. pagerlite passes the alert's token in the call's
@@ -181,13 +212,14 @@ registered text with only the variable parts templated.
 Keys (* required): `phone_number_id`*, `access_token`* (system-user permanent token),
 `template`*, `app_secret` (needed to accept replies), `verify_token` (any random string,
 `pagerlite token`; needed for the webhook handshake), `resolved_template` (empty = no
-resolve notices), `language` (en), `body_params` ([headline, ack_url]),
+resolve notices), `language` (en), `body_params` ([headline, note, ack_url]),
 `resolved_body_params` ([headline]), `quick_reply_buttons` (true), `api_version` (v21.0).
 Empty values are sent as `-` because WhatsApp rejects empty parameters.
 1. Create a Meta app with WhatsApp, register the sending number, complete business
    verification if Meta asks for it.
 2. Create and get approved a **Utility** template named as in `template`, e.g. body
-   `Alert: {{1}} Ack or resolve: {{2}}` with two **quick reply** buttons
+   `Alert: {{1}}. Earlier attempt: {{2}}. Ack or resolve here: {{3}} (or use the buttons).`
+   with two **quick reply** buttons
    `Acknowledge` and `Resolve` (in that order). Optional `incident_resolved` template:
    `Resolved: {{1}}`. `body_params` must list fields in the same order as `{{1}}`, `{{2}}`…
    (fields: `headline, summary, ack_url, severity, count, note`).
@@ -199,6 +231,9 @@ same message); texting `ack`/`1` acks every triggered alert that person was page
 
 ### Slack (`slack`)
 Keys: `webhook_url` (an incoming webhook), optional `mention` (e.g. `<!here>`). No `to`.
+A Slack channel is posted once per escalation level, however many people that level
+targets; if that post fails, everyone's next step goes out at once. (`http` and `exec`
+channels are always sent per person, with or without `to`.)
 
 ### Email (`email`)
 Keys (* required): `host`*, `from`*, `port` (587 with STARTTLS; 465 means implicit TLS and
@@ -230,14 +265,17 @@ PAGER_ACK_URL PAGER_COUNT PAGER_NOTE` and the same data as JSON on stdin; exit 0
 
 ## Phase 6 — Connect monitoring tools
 
-`pagerlite check` prints each integration's webhook URL. Paste it into the tool (human
-step, or yours with their go-ahead). Then trigger a real test alert from the tool.
+Each integration's webhook URL is `{public_url}/hooks/<name>/<token>`, where `<token>`
+is the value of its `HOOK_TOKEN_<NAME>` in `.env`. `pagerlite check` prints the URLs with
+the token masked so they are safe to show; build the full URL from `.env` when pasting it
+into the tool (human step, or yours with their go-ahead, never echoed into chat). Then
+trigger a real test alert from the tool.
 
 | Tool | Where |
 |---|---|
 | Alertmanager | `receivers: [{name: pagerlite, webhook_configs: [{url: <URL>, send_resolved: true}]}]` and route alerts to it |
 | Grafana | Alerting → Contact points → Webhook → URL; attach to a notification policy |
-| Datadog | Integrations → Webhooks → URL + the custom payload from `internal/ingest/presets/datadog.yaml`; mention `@webhook-<name>` in monitors |
+| Datadog | Integrations → Webhooks → URL + the custom payload from `internal/ingest/presets/datadog.yaml`; mention `@webhook-<name>` in monitors. Tags arrive as one `tags` label, so route with `labels: {tags: "~env:prod"}` |
 | New Relic | Alerts → Destinations → Webhook; workflow payload from `presets/newrelic.yaml` |
 | CloudWatch | SNS topic → subscription, protocol HTTPS, endpoint = URL (pagerlite confirms it); set alarms' actions to the topic for ALARM and OK |
 | Azure Monitor | Action group → Webhook, **enable the common alert schema** |
@@ -247,7 +285,10 @@ step, or yours with their go-ahead). Then trigger a real test alert from the too
 | UptimeRobot | Alert contact → Webhook, POST JSON, payload from `presets/uptimerobot.yaml` |
 | Anything else | `type: mapped`, see below |
 
-Custom tool (`type: mapped`): capture one real payload, then map fields, e.g.
+Preset files with the payload to paste are in the repo, and on GitHub at
+`https://github.com/ashishvats056/pagerlite/tree/master/internal/ingest/presets`.
+
+Custom tool (`type: mapped`): capture one real JSON payload, then map fields, e.g.
 
 ```yaml
 mapping:
@@ -263,8 +304,26 @@ mapping:
   links: [url]
 ```
 
-Paths are dotted (`a.b.0.c`); `^.x` reads from the top of the body; `'text'` is a literal;
-`{{ }}` is a Go template over `.item` and `.root`.
+#### Mapping reference
+
+| Key | Meaning |
+|---|---|
+| `items` | path to an array when one request carries many alerts; `$` = the body is the array; omit = one alert per request |
+| `title` | **required** |
+| `dedup_key` | stable alert id; empty = hash of integration + title |
+| `summary` | longer text |
+| `severity`, `severity_map`, `default_severity` | raw value → optional exact map → `critical/error/warning/info`; `default_severity` when empty |
+| `status`, `resolved_values` | a case-insensitive match on `resolved_values` resolves; anything else triggers |
+| `labels_from` | path to an object whose values all become labels |
+| `labels` | extra labels, each a value expression; they win over `labels_from` |
+| `links` | list of value expressions; non-http(s) and empty values are skipped |
+
+Value expressions: dotted paths (`a.b.0.c`, numbers index arrays); `^.x` reads from the
+top of the body; `x|y|'text'` tries each in turn; `'text'` is a literal; anything with
+`{{` is a Go template over `.item` and `.root` with helpers `lower`, `upper`,
+`default "x" .v` and `get .item "a.b"` (safe lookup). Overriding a preset: each key you
+set replaces the preset's key entirely. Limits per request: 500 alerts; title 300
+characters, summary 2000, 50 labels, 10 links. Only JSON bodies are accepted.
 
 Check, per tool: the test alert creates an incident
 (`curl -H "Authorization: Bearer $PAGER_API_TOKEN" https://<host>/api/incidents`), the
@@ -276,7 +335,8 @@ in the tool resolves the incident.
 ## Phase 7 — Heartbeats (optional)
 
 For each job that must run (backups, cron, ETL): add a `heartbeats` entry with an
-`interval` a bit longer than the job period, and make the job end with
+`interval` a bit longer than the job period (and optionally `severity`, default
+`critical`), and make the job end with
 `curl -fsS -m 10 https://<host>/hooks/<name>/<token> >/dev/null`.
 
 Check: the first ping returns `{"ok":true,...}`.

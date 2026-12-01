@@ -5,9 +5,11 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
+	"pagerlite/internal/config"
 	"pagerlite/internal/ingest"
 	"pagerlite/internal/notify"
 )
@@ -136,9 +138,47 @@ func TestDocsMentionEverything(t *testing.T) {
 			}
 		}
 	}
-	for _, cmd := range []string{"serve", "check", "test", "oncall", "token"} {
-		if !strings.Contains(docs["README.md"], "pagerlite "+cmd) {
-			t.Errorf("README.md does not document `pagerlite %s`", cmd)
+	for _, cmd := range []string{"serve", "check", "test", "oncall", "token", "version"} {
+		for _, f := range []string{"README.md", "AGENTS.md"} {
+			if !strings.Contains(docs[f], "pagerlite "+cmd) {
+				t.Errorf("%s does not document `pagerlite %s`", f, cmd)
+			}
 		}
 	}
+}
+
+// TestExampleShowsEveryKey keeps pager.example.yaml a complete reference:
+// every config key appears in it, set or in a comment.
+func TestExampleShowsEveryKey(t *testing.T) {
+	b, err := os.ReadFile("../../pager.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	example := string(b)
+	for _, key := range yamlKeys(reflect.TypeOf(config.Config{}), map[reflect.Type]bool{}) {
+		if !strings.Contains(example, key+":") {
+			t.Errorf("pager.example.yaml does not show the key %q", key)
+		}
+	}
+}
+
+// yamlKeys lists the yaml key names of a config struct and its nested structs.
+func yamlKeys(typ reflect.Type, seen map[reflect.Type]bool) []string {
+	for typ.Kind() == reflect.Pointer || typ.Kind() == reflect.Slice || typ.Kind() == reflect.Map {
+		typ = typ.Elem()
+	}
+	if typ.Kind() != reflect.Struct || seen[typ] {
+		return nil
+	}
+	seen[typ] = true
+	var keys []string
+	for i := 0; i < typ.NumField(); i++ {
+		f := typ.Field(i)
+		name, _, _ := strings.Cut(f.Tag.Get("yaml"), ",")
+		if name != "" {
+			keys = append(keys, name)
+		}
+		keys = append(keys, yamlKeys(f.Type, seen)...)
+	}
+	return keys
 }

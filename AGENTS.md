@@ -22,13 +22,16 @@ providers. Nothing is hosted by us.
 ## Map
 
 ```
-cmd/pagerlite/        CLI: serve, check, test, oncall, token (main.go, check.go)
+cmd/pagerlite/        CLI: serve, check, test, oncall, token, version (main.go);
+                      check warnings (check.go, checknote.go)
 internal/model/       Event, Incident, Severity, Status (shared types)
 internal/config/      pager.yaml: load, ${ENV}/${file:} interpolation, defaults, validation
 internal/ingest/      webhook body → []Event; mapper + presets/*.yaml; cloudwatch.go (SNS)
 internal/route/       first-match routing rules → policy or drop
 internal/oncall/      rotations + overrides → who is on call
-internal/engine/      incidents, escalation (escalate.go), sending/bundling/retry (dispatch.go),
+internal/engine/      incidents, escalation + early escalation when a level is unreachable,
+                      team channels once per level (escalate.go), sending/bundling/retry
+                      and the fall-through note (dispatch.go),
                       ack tokens + heartbeats (tokens.go), event handling (events.go)
 internal/notify/      Notifier/Inbound interfaces (notify.go), message text (text.go),
                       one file per channel type, shared HTTP/template/SSRF helpers
@@ -52,6 +55,10 @@ make lint       # go vet + gofmt check
 bin/pagerlite check -config pager.example.yaml   # needs the .env.example names set
 ```
 
+The CLI: `pagerlite serve`, `pagerlite check`, `pagerlite test`, `pagerlite oncall`,
+`pagerlite token`, `pagerlite version`; `-config` defaults to `$PAGERLITE_CONFIG`, then
+`pager.yaml`.
+
 Every change must leave `make lint test` green.
 
 ## Rules
@@ -60,8 +67,9 @@ Every change must leave `make lint test` green.
    preset, CLI command, API route or behaviour, update in the same change:
    `README.md` (humans), `SETUP.md` (setup playbook), `pager.example.yaml` + `.env.example`
    (if config), `DESIGN.md` (if architecture or a decision changes), and this file (if the
-   map or a rule changes). `cmd/pagerlite/main_test.go` fails when a channel type, preset or
-   CLI command is missing from the docs, and when `pager.example.yaml` stops passing check.
+   map or a rule changes). `cmd/pagerlite/main_test.go` fails when a channel type, preset,
+   CLI command or config key is missing from the docs or `pager.example.yaml`, and when
+   `pager.example.yaml` stops passing check.
 2. **Tests first or alongside.** Table-driven, stdlib `testing`, `httptest` fakes for
    providers. Keep each package at 80%+ coverage (`make cover`).
 3. **Stay light.** Stdlib plus `gopkg.in/yaml.v3` and `modernc.org/sqlite` only. Ask the
@@ -86,7 +94,11 @@ Every change must leave `make lint test` green.
 - Exotel: passthru parameter names (`digits`, `CustomField`) and whether `CustomField` from
   `Calls/connect` reaches a Passthru applet; DLT field names; `TimeLimit`/`TimeOut` units.
 - Twilio: `ContentVariables` with named (non-numeric) variables.
-- Meta WhatsApp Cloud: quick-reply button parameter shape; Graph API version default `v21.0`.
+- Meta WhatsApp Cloud: quick-reply button parameter shape; Graph API version default `v21.0`;
+  whether the suggested three-variable template wording in SETUP.md is approved as is.
+- WhatsApp calls: no built-in channel (Meta's Calling API needs user permission and WebRTC);
+  documented as an `http`/`exec` channel.
+- India DLT: whether a variable can hold a full ack link (often capped at ~30 characters).
 - Presets written from memory of payload formats: Datadog (`$AGGREG_KEY` stability),
   New Relic workflow payload, Sentry (legacy plugin only), Uptime Kuma test payload.
 - SMTP: PLAIN auth only (no LOGIN/XOAUTH2).
