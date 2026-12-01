@@ -18,6 +18,8 @@ providers. Nothing is hosted by us.
 | Add a notification provider | `internal/notify/notify.go`, one existing provider (`slack.go` is the smallest) | new `<type>.go` + `_test.go`, register in `init()`, document keys |
 | Add a monitoring-tool preset | `internal/ingest/mapper.go` (mapping spec), any `presets/*.yaml` | new `presets/<type>.yaml` + firing/resolved samples in `testdata/` + test |
 | Change config keys | `internal/config/config.go`, `validate.go` | update `pager.example.yaml`, README, SETUP |
+| Change the database schema | `internal/store/migrate.go` | append a migration (never edit one); minor/major release only |
+| Cut a release or patch an old version | [RELEASING.md](RELEASING.md) | `/release`; ask the maintainer before pushing any tag or branch |
 
 ## Map
 
@@ -35,10 +37,15 @@ internal/engine/      incidents, escalation + early escalation when a level is u
                       ack tokens + heartbeats (tokens.go), event handling (events.go)
 internal/notify/      Notifier/Inbound interfaces (notify.go), message text (text.go),
                       one file per channel type, shared HTTP/template/SSRF helpers
-internal/store/       SQLite schema and queries (all parameterised)
+internal/store/       SQLite schema and queries (all parameterised); schema versions and
+                      migrations with automatic backup (migrate.go)
 internal/server/      HTTP: /hooks, /a (ack page), /cb (provider callbacks), /api, rate limits
 pager.example.yaml    fully commented config; must always pass `pagerlite check`
 .env.example          every secret the example config references
+CHANGELOG.md          every release; its sections become the release notes
+RELEASING.md          versions, branches, supported lines, how to cut a release
+scripts/              release-meta.sh (what a tag publishes), release-notes.sh, their tests
+.github/workflows/    ci.yml (tests, Docker build), release.yml (tag → GitHub release + GHCR image)
 ```
 
 Request flow: `server/hooks.go` → `ingest` parser → `engine.Handle` (redact → route →
@@ -52,6 +59,8 @@ make build      # bin/pagerlite (static, CGO off)
 make test       # go test -race ./...
 make cover      # coverage summary
 make lint       # go vet + gofmt check
+make release-test  # tests for the release scripts
+make release VERSION=v0.1.0  # dist/: archives per platform + SHA256SUMS (needs a clean dist/)
 bin/pagerlite check -config pager.example.yaml   # needs the .env.example names set
 ```
 
@@ -89,6 +98,11 @@ Every change must leave `make lint test` green.
 6. **Never lose a page.** Routing always ends in a catch-all; delivery failures retry then
    fall through; rate caps delay, never drop.
 7. Commit messages: `type: description` (feat, fix, refactor, docs, test, chore, perf, ci).
+8. **Changelog and compatibility.** Every user-visible change adds a line under
+   `## [Unreleased]` in `CHANGELOG.md` (with an **Upgrade notes** line if people must act).
+   Patch releases never change config keys or the database schema; schema changes are new
+   migrations in `internal/store/migrate.go`. Never move or delete a published tag,
+   release or exact-version image (see RELEASING.md).
 
 ## Known uncertainties (verify against provider docs before relying on them)
 

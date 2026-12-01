@@ -65,7 +65,7 @@ monitoring tool ──POST /hooks/{integration}/{token}──► parse (preset o
 ## Quick start
 
 ```bash
-# 1. get the binary (or use the Docker image, see below)
+# 1. get the binary: a release (see "Versions and upgrades"), the Docker image, or build it
 make build            # → bin/pagerlite
 
 # 2. write your config
@@ -230,6 +230,62 @@ All under `/api`, with `Authorization: Bearer <server.api_tokens entry>`. Respon
 - CloudWatch: SNS message signatures are not verified; the URL token is the authentication.
 - No web UI for editing; config is a file you keep in git.
 
+## Versions and upgrades
+
+pagerlite is released as numbered versions on the
+[releases page](https://github.com/ashishvats056/pagerlite/releases); see
+[CHANGELOG.md](CHANGELOG.md) for what changed in each. Every version stays downloadable,
+so you can stay on the one you run and move when it suits you.
+
+- **Patch** releases (0.1.0 → 0.1.1) are fixes only: no config or database changes. Safe
+  to take, safe to roll back.
+- **Minor** releases (0.1 → 0.2) add features. They may migrate the database (a backup is
+  made automatically) and, before 1.0, may change config keys; read the version's
+  **Upgrade notes** first.
+- **Release candidates** (`0.2.0-rc.1`) let you try the next version before it is final.
+  They are never "latest".
+- The two newest minor lines get fixes; older versions remain available but get none.
+
+**Install a pinned version** (Linux amd64 shown; also `linux_arm64`, `darwin_amd64`, `darwin_arm64`):
+
+```bash
+V=0.1.0
+curl -fsSLO https://github.com/ashishvats056/pagerlite/releases/download/v$V/pagerlite_${V}_linux_amd64.tar.gz
+curl -fsSLO https://github.com/ashishvats056/pagerlite/releases/download/v$V/SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS          # must print OK
+sudo mkdir -p /opt/pagerlite/versions/$V
+sudo tar --no-same-owner -xzf pagerlite_${V}_linux_amd64.tar.gz -C /opt/pagerlite/versions/$V --strip-components 1
+sudo ln -sfn /opt/pagerlite/versions/$V/pagerlite /usr/local/bin/pagerlite
+pagerlite version
+```
+
+Each version lives in its own folder (with its own README, SETUP and example config), and
+`/usr/local/bin/pagerlite` points at the one in use, so switching back is one command.
+
+**Docker:** pin an exact version (`ghcr.io/ashishvats056/pagerlite:0.1.0`), or a line
+(`:0.1`, which follows 0.1.x patches only). Avoid `:latest` in production: it moves to
+new minor versions.
+
+**Try a new version while the current one keeps paging.** Run it as a second instance
+with a copy of your config: another `listen` port, its own `data_dir` (start empty, or
+copy the database with `sqlite3 data/pagerlite.db ".backup /tmp/copy.db"`), and its own
+webhook tokens so only the test tool sends to it. Point one test integration at it and run
+`pagerlite test` against it. Your production instance is untouched.
+
+**Upgrade:**
+1. Read the new version's Upgrade notes.
+2. Check your config with the new binary: `/opt/pagerlite/versions/<new>/pagerlite check -config pager.yaml`.
+3. Back up: `sqlite3 data/pagerlite.db ".backup data/before-<new>.db"`.
+4. Switch the symlink (or the image tag) and restart. If the version migrates the
+   database, it first copies it to `data/pagerlite.db.schema-v<N>.<time>.bak`.
+
+**Roll back:** switch the symlink (or image tag) back and restart. If the newer version
+had migrated the database, the older one refuses to start and lists the backups: stop
+pagerlite, copy the newest backup over `data/pagerlite.db` and delete the
+`pagerlite.db-wal` and `pagerlite.db-shm` files next to it (incidents since the upgrade
+are lost), and start again. `pagerlite version` prints the database schema
+version each binary uses.
+
 ## Development
 
 ```bash
@@ -239,3 +295,7 @@ make lint    # go vet + gofmt
 ```
 
 See [`DESIGN.md`](DESIGN.md) for the design and the decisions behind it.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

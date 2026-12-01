@@ -71,7 +71,7 @@ func TestCommands(t *testing.T) {
 		t.Fatalf("token: %v %q", err, out.String())
 	}
 	out.Reset()
-	if err := run([]string{"version"}, &out); err != nil || strings.TrimSpace(out.String()) != version {
+	if err := run([]string{"version"}, &out); err != nil || !strings.HasPrefix(out.String(), version+" (database schema ") {
 		t.Fatalf("version: %v %q", err, out.String())
 	}
 	for _, args := range [][]string{nil, {"explode"}, {"test"}, {"check", "-config", "/nope.yaml"},
@@ -143,6 +143,23 @@ func TestDocsMentionEverything(t *testing.T) {
 			if !strings.Contains(docs[f], "pagerlite "+cmd) {
 				t.Errorf("%s does not document `pagerlite %s`", f, cmd)
 			}
+		}
+	}
+}
+
+// TestChangelogReady keeps CHANGELOG.md usable by the release workflow:
+// an Unreleased section for the next entries, and a section per version.
+func TestChangelogReady(t *testing.T) {
+	b, err := os.ReadFile("../../CHANGELOG.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "\n## [Unreleased]\n") {
+		t.Error("CHANGELOG.md needs a \"## [Unreleased]\" section for the next changes")
+	}
+	for _, f := range []string{"RELEASING.md", "LICENSE"} {
+		if _, err := os.Stat(filepath.Join("../..", f)); err != nil {
+			t.Errorf("%s is missing (releases ship it): %v", f, err)
 		}
 	}
 }

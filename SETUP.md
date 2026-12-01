@@ -46,16 +46,24 @@ Check: you have a filled list for 1–7 and the human confirmed it.
 
 ## Phase 2 — Install
 
-Option A, binary (Linux/macOS):
+Option A, a released binary (recommended; pinned and checksummed). ASK which version to
+use: the newest on the releases page unless the human prefers otherwise. Then follow
+"Install a pinned version" in README.md (Versions and upgrades). It installs into
+`/opt/pagerlite/versions/<version>/` and links `/usr/local/bin/pagerlite`.
+
+Option A2, build from source (needs Go 1.25+); check out the same version tag:
 
 ```bash
 git clone https://github.com/ashishvats056/pagerlite.git pagerlite && cd pagerlite
-make build                       # needs Go 1.25+
+git checkout v<version>
+make build
 sudo install -m 755 bin/pagerlite /usr/local/bin/pagerlite
 pagerlite version
 ```
 
-Option B, Docker: `docker build -t pagerlite .`. Every `pagerlite …` command in this file
+Option B, Docker: use the published image pinned to a version,
+`ghcr.io/ashishvats056/pagerlite:<version>` (or build one with `docker build -t pagerlite .`).
+Every `pagerlite …` command in this file
 then runs as `docker run --rm --env-file .env -v $PWD/pager.yaml:/app/pager.yaml:ro
 pagerlite <command> -config /app/pager.yaml` (README shows the long-running form).
 
@@ -371,5 +379,6 @@ Done when all five pass. Record the drill date; repeat it quarterly and after co
 - Changed a secret in `.env`? Restart: systemd reads `EnvironmentFile` only at start, so a
   reload keeps the old value.
 - Rotate a token: add the new one to the `tokens` list, update the tool, remove the old one.
-- Upgrade: replace the binary, `systemctl restart pagerlite`. Data is one SQLite file in
-  `data_dir`; back it up with `sqlite3 data/pagerlite.db ".backup backup.db"` if you need history.
+- Upgrade or roll back: follow "Versions and upgrades" in README.md (read the Upgrade
+  notes, `check` with the new binary, back up, switch, `systemctl restart pagerlite`).
+  Data is one SQLite file in `data_dir`.

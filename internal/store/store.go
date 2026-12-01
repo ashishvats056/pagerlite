@@ -26,7 +26,8 @@ type Store struct {
 // Path is the database file location.
 func (s *Store) Path() string { return s.path }
 
-// Open creates or opens the database at path and applies the schema.
+// Open creates or opens the database at path and brings its schema up to
+// date (see migrate.go).
 func Open(path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("create data dir: %w", err)
@@ -55,9 +56,9 @@ func Open(path string) (*Store, error) {
 	// One connection: SQLite has a single writer anyway, and this removes
 	// every "database is locked" race inside the process.
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema); err != nil {
+	if err := migrate(db, path); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("apply schema: %w", err)
+		return nil, err
 	}
 	return &Store{db: db, path: path}, nil
 }

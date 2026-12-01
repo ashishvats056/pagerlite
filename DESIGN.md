@@ -114,6 +114,9 @@ monitoring tool ──POST /hooks/{integration}/{token}──► ingest parser (
 | A level where every page failed escalates at once (within a pass) | waiting out `escalate_after` with nobody reachable only delays the page; passes stay timed so an outage cannot exhaust the incident |
 | WhatsApp templates carry the note by default (`{{2}}`) | the most common second channel must say the first one failed |
 | Slack posts once per level | one Slack post per targeted person was noise |
+| Versioned releases; exact-version tags and images are never changed | orgs stay on the version they run and move when they choose; see RELEASING.md |
+| Database schema version + automatic backup before a migration; older builds refuse a newer database | rollback to an older release can never corrupt data, and the way back is a file copy |
+| Release candidates never move `latest` or line tags | the next version can be tried while production stays put |
 | No built-in WhatsApp call channel | Meta's Calling API needs per-user call permission and a WebRTC media session; too heavy for this design. Any provider API for it plugs in as `http`/`exec` |
 | Per-person bundling (30 s default) | alert storms become one call/message, not dozens |
 | Rate cap delays, never drops | a cap must not cause a missed page |

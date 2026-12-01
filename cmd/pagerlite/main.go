@@ -91,7 +91,7 @@ func run(args []string, out io.Writer) error {
 		fmt.Fprintln(out, newToken())
 		return nil
 	case "version":
-		fmt.Fprintln(out, version)
+		fmt.Fprintf(out, "%s (database schema %d)\n", version, store.SchemaVersion())
 		return nil
 	default:
 		fmt.Fprintf(out, usage, version)
