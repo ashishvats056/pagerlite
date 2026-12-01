@@ -55,7 +55,7 @@ func (e *Engine) escalateOne(ctx context.Context, inc store.Incident, now time.T
 	}
 	early := unreachable && levelIdx+1 < len(pol.Levels)
 	if early {
-		e.log.Warn("every page of this level failed, escalating now", "id", inc.ID, "level", levelIdx+1)
+		e.log.Warn("every page of this level failed, escalating now", "id", inc.ID, "escalation_level", levelIdx+1)
 	} else if now.Before(inc.LevelStartedAt.Add(level.EscalateAfter.Duration)) {
 		return nil
 	}
@@ -73,7 +73,7 @@ func (e *Engine) nextLevel(ctx context.Context, inc store.Incident, pol config.P
 		}
 		next, loop = 0, loop+1
 	}
-	e.log.Info("escalating", "id", inc.ID, "level", next+1, "loop", loop)
+	e.log.Info("escalating", "id", inc.ID, "escalation_level", next+1, "loop", loop)
 	if err := e.store.SetLevel(ctx, inc.ID, next, loop, false, now); err != nil {
 		return err
 	}

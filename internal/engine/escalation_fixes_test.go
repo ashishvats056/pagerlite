@@ -1,11 +1,55 @@
 package engine
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
+
+// syncBuffer is a bytes.Buffer safe for the engine's concurrent loggers.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+// Log attributes must not reuse slog's own keys: a second "level" key in a
+// JSON log line hides the real level (INFO/WARN) from log tools.
+func TestLogLinesKeepTheirLevel(t *testing.T) {
+	h := newHarness(t)
+	var buf syncBuffer
+	h.e.log = slog.New(slog.NewJSONHandler(&buf, nil))
+	h.trigger("k1", map[string]string{"team": "unreachable"})
+	for i := 0; i < 4; i++ {
+		h.tick(0) // pages fail, level 1 gives up, level 2 starts
+	}
+	out := buf.String()
+	if !strings.Contains(out, "escalating") {
+		t.Fatalf("setup: expected an escalation in the log:\n%s", out)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		for _, key := range []string{`"level":`, `"time":`, `"msg":`} {
+			if n := strings.Count(line, key); n != 1 {
+				t.Errorf("%s appears %d times in: %s", key, n, line)
+			}
+		}
+	}
+}
 
 // When every page of a level fails, the next level starts at once and its
 // first page says why.
