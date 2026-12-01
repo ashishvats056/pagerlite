@@ -1,0 +1,18 @@
+# build output
+/bin/
+/dist/
+/pagerlite
+
+# runtime data and local config (contain phone numbers and secrets)
+/data/
+*.db
+*.db-wal
+*.db-shm
+/pager.yaml
+.env
+
+# tool scratch
+/tmp/
+coverage.out
+.DS_Store
+.idea/

@@ -1,0 +1,21 @@
+# sentry: Sentry "WebHooks" legacy integration (Settings → Legacy
+# Integrations → WebHooks, callback URL https://<public_url>/hooks/<integration>/<token>),
+# triggered by an issue alert rule action "Send a notification via WebHooks".
+#
+# Payload fields used: id (the issue/group id), project_name / project_slug,
+# message, culprit, level, url, triggering_rules and event.title /
+# event.environment.
+#
+# Sentry sends no "resolved" webhook through this integration, so incidents
+# from Sentry must be resolved in pagerlite (ack link, API or CLI). Repeated
+# events for the same issue only bump the open incident's count.
+dedup_key: id
+title: event.title|message|culprit
+summary: culprit|message
+severity: level|event.level
+default_severity: error
+labels:
+  project: project_slug|project|project_name
+  environment: event.environment
+  rule: triggering_rules.0
+links: [url]

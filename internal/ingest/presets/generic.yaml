@@ -1,0 +1,26 @@
+# generic: pagerlite's own JSON schema. Use it from scripts, cron jobs, CI or
+# any tool that lets you shape the request body yourself.
+#
+#   POST https://<public_url>/hooks/<integration>/<token>
+#   {
+#     "dedup_key": "disk-full-db1",          # optional; same key = same incident
+#     "title": "Disk 95% full on db1",        # required for triggers
+#     "summary": "Longer detail",             # optional
+#     "severity": "critical",                 # critical|error|warning|info (and common aliases)
+#     "action": "trigger",                    # "trigger" (default) or "resolve"
+#     "status": "resolved",                   # optional alias for action
+#     "labels": {"team": "db", "env": "prod"},
+#     "links": ["https://grafana.example.com/d/abc"]
+#   }
+#
+# Without dedup_key the key is a hash of the integration name and title, so
+# a resolve must then repeat the same title.
+dedup_key: dedup_key
+title: title
+summary: summary
+severity: severity
+default_severity: error
+status: action|status
+resolved_values: [resolve, resolved]
+labels_from: labels
+links: [links]

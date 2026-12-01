@@ -1,0 +1,13 @@
+{
+  "id": "4567891299",
+  "project": "checkout-web",
+  "project_name": "Checkout Web",
+  "project_slug": "checkout-web",
+  "logger": "root",
+  "level": "warning",
+  "culprit": "app/cart/views.py in add_item",
+  "message": "Cart item limit reached",
+  "url": "https://acme.sentry.io/issues/4567891299/?referrer=webhooks_plugin",
+  "triggering_rules": ["Regressions"],
+  "event": {"event_id": "c6f2", "level": "warning", "environment": "staging"}
+}

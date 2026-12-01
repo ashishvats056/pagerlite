@@ -1,0 +1,29 @@
+{
+  "incident": {
+    "incident_id": "0.nmfp0l4q9r1x",
+    "scoping_project_id": "acme-prod",
+    "scoping_project_number": 123456789012,
+    "url": "https://console.cloud.google.com/monitoring/alerting/incidents/0.nmfp0l4q9r1x?project=acme-prod",
+    "started_at": 1764504000,
+    "ended_at": 1764505800,
+    "state": "closed",
+    "summary": "CPU utilization for acme-prod web-1 with metric labels {instance_name=web-1} returned to normal with a value of 0.412.",
+    "apigee_url": "https://apigee.google.com",
+    "observed_value": "0.953",
+    "resource": {"type": "gce_instance", "labels": {"instance_id": "4567890123", "project_id": "acme-prod", "zone": "us-central1-a"}},
+    "resource_type_display_name": "VM Instance",
+    "resource_id": "4567890123",
+    "resource_display_name": "web-1",
+    "resource_name": "acme-prod web-1",
+    "metric": {"type": "compute.googleapis.com/instance/cpu/utilization", "displayName": "CPU utilization", "labels": {"instance_name": "web-1"}},
+    "metadata": {"system_labels": {}, "user_labels": {}},
+    "policy_name": "VM CPU high",
+    "policy_user_labels": {"team": "platform", "env": "prod"},
+    "documentation": {"content": "Check the runbook.", "mime_type": "text/markdown", "subject": "[ALERT - Critical] VM CPU high"},
+    "condition": {"name": "projects/acme-prod/alertPolicies/111/conditions/222", "displayName": "VM Instance - CPU utilization"},
+    "condition_name": "VM Instance - CPU utilization",
+    "threshold_value": "0.9",
+    "severity": "Critical"
+  },
+  "version": "1.2"
+}

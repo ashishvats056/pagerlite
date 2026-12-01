@@ -1,0 +1,147 @@
+# pagerlite config. Copy to pager.yaml and edit.
+# Secrets are never written here: use ${ENV_VAR} or ${file:/run/secrets/name}.
+# Validate any change with:  pagerlite check -config pager.yaml
+
+server:
+  public_url: https://pager.example.com   # https address people and providers reach
+  listen: ":8080"
+  data_dir: ./data
+  api_tokens: ["${PAGER_API_TOKEN}"]      # for /api; generate with `pagerlite token`
+  watchdog_url: "${PAGER_WATCHDOG_URL}"   # e.g. a healthchecks.io ping URL; alerts you if the pager dies
+  bundle_window: 30s                       # merge pages to one person within this window ("0s" = off)
+  max_notifications_per_user_per_hour: 60  # over the cap pages wait (bundled), never dropped
+  ack_link_ttl: 72h
+  retention_days: 30                       # resolved incidents are deleted after this
+  redact: []                               # extra regexes scrubbed from alert text (card numbers always are)
+  # client_ip_header: X-Forwarded-For      # behind a reverse proxy: its LAST value is used (the one
+  #                                        # your proxy appends). Only set it if :8080 is not reachable directly.
+
+# People. Contact keys are free-form; channels pick one with `to:`.
+users:
+  - id: alice
+    name: Alice
+    contacts:
+      phone: "+919800000001"
+      whatsapp: "+919800000001"
+      email: alice@example.com
+  - id: bob
+    name: Bob
+    contacts:
+      phone: "+919800000002"
+      whatsapp: "+919800000002"
+      email: bob@example.com
+
+# Ways to reach people. Keep only the ones you use; names are yours.
+channels:
+  call:
+    type: twilio_call
+    to: phone
+    account_sid: "${TWILIO_ACCOUNT_SID}"
+    auth_token: "${TWILIO_AUTH_TOKEN}"
+    from: "+15550000000"
+
+  sms:
+    type: twilio_sms
+    to: phone
+    account_sid: "${TWILIO_ACCOUNT_SID}"
+    auth_token: "${TWILIO_AUTH_TOKEN}"
+    from: "+15550000000"
+    # Indian numbers: the text must match a DLT-registered template.
+    # body_template: "Alert: {{.Headline}} Ack: {{.AckURL}} -ACME"
+
+  whatsapp:
+    type: whatsapp_cloud
+    to: whatsapp
+    phone_number_id: "${WA_PHONE_NUMBER_ID}"
+    access_token: "${WA_ACCESS_TOKEN}"
+    app_secret: "${WA_APP_SECRET}"
+    verify_token: "${WA_VERIFY_TOKEN}"
+    template: incident_alert            # approved template, see SETUP.md
+    resolved_template: incident_resolved
+    language: en
+    body_params: [headline, ack_url]
+
+  team-slack:
+    type: slack
+    webhook_url: "${SLACK_WEBHOOK_URL}"   # no `to`: posts to the team channel
+
+  # Any other provider, with no code. Example: MSG91 SMS.
+  # msg91:
+  #   type: http
+  #   to: phone
+  #   url: https://control.msg91.com/api/v5/flow
+  #   headers: {authkey: "${MSG91_AUTH_KEY}"}
+  #   body: '{"template_id": "${MSG91_TEMPLATE_ID}", "recipients": [{"mobiles": {{json .To}}, "headline": {{json .Headline}}, "link": {{json .AckURL}}}]}'
+
+  # Or a local script (no shell; data arrives in PAGER_* env vars and JSON on stdin).
+  # modem:
+  #   type: exec
+  #   to: phone
+  #   command: ["/usr/local/bin/send-sms", "--device", "/dev/ttyUSB0"]
+
+# Rotations. start = first handoff, in the schedule's timezone.
+schedules:
+  primary:
+    timezone: Asia/Kolkata
+    start: "2026-01-05 10:00"
+    rotation: weekly        # daily, weekly, or a duration like 12h
+    members: [alice, bob]
+    overrides:
+      - {user: bob, from: "2026-12-24 00:00", to: "2026-12-26 00:00"}
+
+# Escalation. Each level pages its targets through the notify steps in order;
+# "call@2m" means two minutes after the level started (step delays must be
+# shorter than escalate_after). Unacknowledged after escalate_after → next
+# level. repeat = extra passes over all levels.
+policies:
+  default:
+    repeat: 1
+    levels:
+      - targets: ["schedule:primary"]
+        notify: [whatsapp, sms, call@2m]
+        escalate_after: 10m
+      - targets: ["user:alice", "user:bob"]
+        notify: [call, team-slack]
+        escalate_after: 10m
+  low-urgency:
+    levels:
+      - targets: ["schedule:primary"]
+        notify: [whatsapp, team-slack]
+        escalate_after: 60m
+
+# Inbound sources. Webhook URL: {public_url}/hooks/{name}/{token}
+integrations:
+  - name: prometheus
+    type: alertmanager
+    tokens: ["${HOOK_TOKEN_PROMETHEUS}"]
+  - name: grafana
+    type: grafana
+    tokens: ["${HOOK_TOKEN_GRAFANA}"]
+  # Any tool not in the presets: map its JSON fields.
+  # - name: coralogix
+  #   type: mapped
+  #   tokens: ["${HOOK_TOKEN_CORALOGIX}"]
+  #   mapping:
+  #     dedup_key: alert_id
+  #     title: alert_name
+  #     summary: description
+  #     severity: priority
+  #     severity_map: {P1: critical, P2: error, P3: warning}
+  #     status: alert_action
+  #     resolved_values: [resolve]
+  #     links: [alert_url]
+
+# "Alert me if this stops pinging." Ping: GET or POST {public_url}/hooks/{name}/{token}
+heartbeats:
+  - name: nightly-backup
+    tokens: ["${HOOK_TOKEN_BACKUP}"]
+    interval: 25h
+
+# First matching rule wins. The last rule must be a catch-all.
+routes:
+  - match: {labels: {env: staging}}
+    drop: true
+  - match:
+      severity: [warning, info]
+    policy: low-urgency
+  - policy: default

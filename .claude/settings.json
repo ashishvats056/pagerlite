@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(make build)",
+      "Bash(make test)",
+      "Bash(make cover)",
+      "Bash(make lint)",
+      "Bash(go build:*)",
+      "Bash(go test:*)",
+      "Bash(go vet:*)",
+      "Bash(gofmt -l:*)",
+      "Bash(go mod tidy)",
+      "Bash(bin/pagerlite check:*)",
+      "Bash(bin/pagerlite oncall:*)",
+      "Bash(bin/pagerlite token)",
+      "Bash(bin/pagerlite version)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./pager.yaml)",
+      "Read(./data/**)"
+    ]
+  }
+}

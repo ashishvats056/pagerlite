@@ -1,0 +1,12 @@
+{
+  "Type": "Notification",
+  "MessageId": "5a7c1c1e-7a5b-5a3f-9b1d-3c6a2f1e0d9c",
+  "TopicArn": "arn:aws:sns:us-east-1:123456789012:pagerlite-alarms",
+  "Subject": "ALARM: \"prod-api-5xx-high\" in US East (N. Virginia)",
+  "Message": "{\"AlarmName\": \"prod-api-5xx-high\", \"AlarmDescription\": \"API 5xx above 50/min\", \"AWSAccountId\": \"123456789012\", \"AlarmConfigurationUpdatedTimestamp\": \"2026-11-01T09:00:00.000+0000\", \"NewStateValue\": \"ALARM\", \"NewStateReason\": \"Threshold Crossed: 3 out of the last 3 datapoints [72.0 (30/11/26 11:59:00)] were greater than the threshold (50.0).\", \"StateChangeTime\": \"2026-11-30T12:00:00.000+0000\", \"Region\": \"US East (N. Virginia)\", \"AlarmArn\": \"arn:aws:cloudwatch:us-east-1:123456789012:alarm:prod-api-5xx-high\", \"OldStateValue\": \"OK\", \"OKActions\": [\"arn:aws:sns:us-east-1:123456789012:pagerlite-alarms\"], \"AlarmActions\": [\"arn:aws:sns:us-east-1:123456789012:pagerlite-alarms\"], \"InsufficientDataActions\": [], \"Trigger\": {\"MetricName\": \"HTTPCode_Target_5XX_Count\", \"Namespace\": \"AWS/ApplicationELB\", \"StatisticType\": \"Statistic\", \"Statistic\": \"SUM\", \"Unit\": null, \"Dimensions\": [{\"value\": \"app/prod-api/50dc6c495c0c9188\", \"name\": \"LoadBalancer\"}, {\"value\": \"targetgroup/prod-api/73e2d6bc24d8a067\", \"name\": \"TargetGroup\"}], \"Period\": 60, \"EvaluationPeriods\": 3, \"DatapointsToAlarm\": 3, \"ComparisonOperator\": \"GreaterThanThreshold\", \"Threshold\": 50.0, \"TreatMissingData\": \"missing\", \"EvaluateLowSampleCountPercentile\": \"\"}}",
+  "Timestamp": "2026-11-30T12:00:01.000Z",
+  "SignatureVersion": "1",
+  "Signature": "EXAMPLE==",
+  "SigningCertURL": "https://sns.us-east-1.amazonaws.com/SimpleNotificationService-f3ecfb7224c7233fe7bb5f59f96de52f.pem",
+  "UnsubscribeURL": "https://sns.us-east-1.amazonaws.com/?Action=Unsubscribe&SubscriptionArn=arn:aws:sns:us-east-1:123456789012:pagerlite-alarms:2bcfbf39-05c3-41de-beaa-fcfcc21c8f55"
+}

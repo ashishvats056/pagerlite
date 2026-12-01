@@ -1,0 +1,21 @@
+# uptimekuma: Uptime Kuma (1.x / 2.x) "Webhook" notification with
+# Request Body "Preset - application/json" (the default).
+#
+# Tool side: Settings → Notifications → Setup Notification → type Webhook,
+# Post URL https://<public_url>/hooks/<integration>/<token>, then enable the
+# notification on each monitor.
+#
+# heartbeat.status 0 = DOWN (trigger), 1 = UP (resolve). One incident per
+# monitor (monitor.id). The "Test" button sends heartbeat: null and
+# monitor: null with only msg set; that pages with msg as the title so you
+# can see the path works end to end.
+dedup_key: monitor.id
+title: monitor.name|msg
+summary: heartbeat.msg|msg
+default_severity: critical
+status: heartbeat.status
+resolved_values: ["1"]
+labels:
+  monitor_type: monitor.type
+  hostname: monitor.hostname
+links: [monitor.url]

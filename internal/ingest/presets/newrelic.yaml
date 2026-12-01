@@ -1,0 +1,38 @@
+# newrelic: New Relic Applied Intelligence workflow → "Webhook" destination.
+# The payload is a Handlebars template you define in the workflow's
+# notification channel; use this one:
+#
+#   {
+#     "issueId": {{ json issueId }},
+#     "title": {{ json annotations.title.[0] }},
+#     "priority": {{ json priority }},
+#     "state": {{ json state }},
+#     "issuePageUrl": {{ json issuePageUrl }},
+#     "policyName": {{ json accumulations.policyName.[0] }},
+#     "conditionName": {{ json accumulations.conditionName.[0] }},
+#     "entityNames": {{ json entitiesData.names }}
+#   }
+#
+# and in the workflow enable notifications for Activated and Closed issues
+# (Acknowledged is harmless: it only bumps the open incident's count).
+# state CLOSED resolves. priority CRITICAL/HIGH/MEDIUM/LOW maps to
+# critical/error/warning/info. Field names of New Relic's default template
+# (id, issueUrl, alertPolicyNames, alertConditionNames) are accepted as
+# fallbacks.
+dedup_key: issueId|id
+title: title
+summary: conditionName|alertConditionNames.0
+severity: priority
+severity_map:
+  CRITICAL: critical
+  HIGH: error
+  MEDIUM: warning
+  LOW: info
+default_severity: error
+status: state
+resolved_values: [CLOSED]
+labels:
+  policy: policyName|alertPolicyNames.0
+  condition: conditionName|alertConditionNames.0
+  entity: entityNames.0|impactedEntities.0
+links: [issuePageUrl|issueUrl]

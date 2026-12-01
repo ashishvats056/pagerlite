@@ -1,0 +1,25 @@
+# alertmanager: Prometheus Alertmanager webhook receiver
+# (webhook payload "version": "4", Alertmanager 0.20+).
+#
+# Tool side (alertmanager.yml):
+#   receivers:
+#     - name: pagerlite
+#       webhook_configs:
+#         - url: https://<public_url>/hooks/<integration>/<token>
+#           send_resolved: true      # default for webhook_configs; keep it on
+#                                    # so incidents resolve automatically
+#
+# One request carries a group of alerts; each element of "alerts" becomes
+# its own event with its own status ("firing" / "resolved") and fingerprint.
+# Put a "severity" label (critical|warning|info) and "summary" /
+# "description" annotations on your alert rules for the best result.
+items: alerts
+dedup_key: fingerprint
+title: annotations.summary|labels.alertname
+summary: annotations.description
+severity: labels.severity
+default_severity: error
+status: status
+resolved_values: [resolved]
+labels_from: labels
+links: [generatorURL, annotations.runbook_url]

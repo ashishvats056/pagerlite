@@ -1,0 +1,5 @@
+{
+  "heartbeat": {"monitorID": 7, "status": 0, "time": "2026-11-30 12:00:00.123", "msg": "connect ECONNREFUSED 10.0.0.5:443", "important": true, "duration": 0, "timezone": "UTC", "timezoneOffset": "+00:00", "localDateTime": "2026-11-30 12:00:00"},
+  "monitor": {"id": 7, "name": "Public website", "url": "https://www.example.com", "type": "http", "hostname": null, "port": null, "interval": 60, "active": true},
+  "msg": "[Public website] [🔴 Down] connect ECONNREFUSED 10.0.0.5:443"
+}

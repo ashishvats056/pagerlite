@@ -1,0 +1,31 @@
+{
+  "receiver": "pagerlite",
+  "status": "resolved",
+  "orgId": 1,
+  "alerts": [
+    {
+      "status": "resolved",
+      "labels": {"alertname": "DiskUsageHigh", "grafana_folder": "Infra", "instance": "db-1", "severity": "warning"},
+      "annotations": {"summary": "Disk usage above 90% on db-1"},
+      "startsAt": "2026-11-30T11:00:00Z",
+      "endsAt": "2026-11-30T11:20:00Z",
+      "generatorURL": "https://grafana.example.com/alerting/grafana/abc123/view",
+      "fingerprint": "9f8e7d6c5b4a3921",
+      "silenceURL": "https://grafana.example.com/alerting/silence/new",
+      "dashboardURL": "",
+      "panelURL": "",
+      "values": null,
+      "valueString": ""
+    }
+  ],
+  "groupLabels": {"alertname": "DiskUsageHigh"},
+  "commonLabels": {"alertname": "DiskUsageHigh"},
+  "commonAnnotations": {},
+  "externalURL": "https://grafana.example.com/",
+  "version": "1",
+  "groupKey": "{}:{alertname=\"DiskUsageHigh\"}",
+  "truncatedAlerts": 0,
+  "title": "[RESOLVED] DiskUsageHigh Infra (db-1 warning)",
+  "state": "ok",
+  "message": "**Resolved**"
+}

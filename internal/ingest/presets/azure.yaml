@@ -1,0 +1,33 @@
+# azure: Azure Monitor alerts, common alert schema
+# ("schemaId": "azureMonitorCommonAlertSchema", essentials version 1.0).
+#
+# Tool side: Monitor → Alerts → Action groups → Actions → Webhook,
+# URI https://<public_url>/hooks/<integration>/<token>, and set
+# "Enable the common alert schema" to Yes (without it the payload differs
+# per signal type and this preset will not match).
+#
+# monitorCondition "Fired" triggers, "Resolved" resolves (metric and log
+# alerts with auto-resolve; activity-log alerts never resolve).
+# Severity Sev0..Sev4 = Critical, Error, Warning, Informational, Verbose.
+dedup_key: data.essentials.alertId
+title: data.essentials.alertRule
+summary: data.essentials.description
+severity: data.essentials.severity
+severity_map:
+  Sev0: critical
+  Sev1: error
+  Sev2: warning
+  Sev3: info
+  Sev4: info
+default_severity: error
+status: data.essentials.monitorCondition
+resolved_values: [Resolved]
+labels:
+  alert_rule: data.essentials.alertRule
+  signal_type: data.essentials.signalType
+  monitoring_service: data.essentials.monitoringService
+  target: data.essentials.alertTargetIDs.0
+  configuration_item: data.essentials.configurationItems.0
+  target_resource_type: data.essentials.targetResourceType
+# investigationLink is only present in newer payloads; empty values are skipped.
+links: [data.essentials.investigationLink]

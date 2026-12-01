@@ -1,0 +1,20 @@
+{
+  "id": "4567891234",
+  "project": "checkout-web",
+  "project_name": "Checkout Web",
+  "project_slug": "checkout-web",
+  "logger": null,
+  "level": "fatal",
+  "culprit": "app/payments/charge.py in create_charge",
+  "message": "PaymentGatewayTimeout: upstream timed out after 30s",
+  "url": "https://acme.sentry.io/issues/4567891234/?referrer=webhooks_plugin",
+  "triggering_rules": ["Page on new fatal errors"],
+  "event": {
+    "event_id": "b5e1f2a3c4d54e6f8a9b0c1d2e3f4a5b",
+    "level": "fatal",
+    "title": "PaymentGatewayTimeout: upstream timed out after 30s",
+    "environment": "production",
+    "platform": "python",
+    "tags": [["environment", "production"], ["level", "fatal"]]
+  }
+}

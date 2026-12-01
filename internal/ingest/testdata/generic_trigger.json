@@ -1,0 +1,1 @@
+{"dedup_key": "backup-nightly", "title": "Nightly backup failed", "summary": "pg_dump exited 1", "severity": "warning", "labels": {"team": "db", "attempt": 3, "manual": false, "nested": {"x": 1}}, "links": ["https://ci.example.com/jobs/991", "javascript:alert(1)", "not a url"]}

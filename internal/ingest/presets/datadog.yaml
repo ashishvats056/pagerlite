@@ -1,0 +1,43 @@
+# datadog: Datadog "Webhooks" integration. Datadog payloads are whatever you
+# type in the webhook's Payload box, so configure exactly this one
+# (Integrations → Webhooks → New, URL https://<public_url>/hooks/<integration>/<token>):
+#
+#   {
+#     "alert_id": "$ALERT_ID",
+#     "aggreg_key": "$AGGREG_KEY",
+#     "title": "$ALERT_TITLE",
+#     "message": "$EVENT_MSG",
+#     "transition": "$ALERT_TRANSITION",
+#     "priority": "$ALERT_PRIORITY",
+#     "alert_type": "$ALERT_TYPE",
+#     "scope": "$ALERT_SCOPE",
+#     "hostname": "$HOSTNAME",
+#     "link": "$LINK",
+#     "tags": "$TAGS"
+#   }
+#
+# then mention @webhook-<name> in each monitor's message. Transition
+# "Recovered" resolves; Triggered / Re-Triggered / Warn / No Data trigger.
+# $AGGREG_KEY identifies one monitor group (multi-alert monitors page per
+# group); $ALERT_ID (the monitor id) is the fallback. $TAGS is a single
+# comma-separated string and is kept as one "tags" label.
+dedup_key: aggreg_key|alert_id
+title: title
+summary: message
+severity: priority|alert_type
+severity_map:
+  P1: critical
+  P2: error
+  P3: warning
+  P4: info
+  P5: info
+  success: info
+default_severity: error
+status: transition
+resolved_values: [Recovered]
+labels:
+  monitor_id: alert_id
+  scope: scope
+  hostname: hostname
+  tags: tags
+links: [link]

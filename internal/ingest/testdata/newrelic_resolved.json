@@ -1,0 +1,14 @@
+{
+  "id": "5e0f6b8a-1c2d-4e3f-9a8b-7c6d5e4f3a2b",
+  "issueUrl": "https://radar-api.service.newrelic.com/accounts/1234567/issues/5e0f6b8a-1c2d-4e3f-9a8b-7c6d5e4f3a2b",
+  "title": "Error rate > 5% on checkout-service",
+  "priority": "HIGH",
+  "impactedEntities": ["checkout-service"],
+  "totalIncidents": 1,
+  "state": "CLOSED",
+  "trigger": "STATE_CHANGE",
+  "isCorrelated": false,
+  "alertPolicyNames": ["Checkout golden signals"],
+  "alertConditionNames": ["Error rate"],
+  "workflowName": "pagerlite"
+}

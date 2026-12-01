@@ -1,0 +1,13 @@
+{
+  "alert_id": "12345678",
+  "aggreg_key": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+  "title": "[Recovered on {host:web-3}] CPU above 90%",
+  "message": "%%%\nCPU on web-3 is 40%\n%%%",
+  "transition": "Recovered",
+  "priority": "P1",
+  "alert_type": "success",
+  "scope": "host:web-3",
+  "hostname": "web-3",
+  "link": "https://app.datadoghq.com/event/event?id=7012345678901234999",
+  "tags": "env:prod,service:web,team:core"
+}

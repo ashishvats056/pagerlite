@@ -1,0 +1,92 @@
+# AGENTS.md: pagerlite for coding agents
+
+This is the single entry point for AI coding agents (Claude Code, Codex, Cursor, Copilot…).
+Humans start at [README.md](README.md). `CLAUDE.md` and `AGENT.md` point here.
+
+## What this repo is
+
+A self-hosted, single-binary on-call pager (Go, one SQLite file, one YAML config). Orgs
+run their own instance and plug in their own monitoring tools and notification
+providers. Nothing is hosted by us.
+
+## Which task are you doing?
+
+| Task | Read | Then |
+|---|---|---|
+| **Set pagerlite up for an org** | [SETUP.md](SETUP.md) | follow its phases in order; each ends with a check |
+| Change behaviour / fix a bug | [DESIGN.md](DESIGN.md), the package's top comment | code + tests + docs (see rules below) |
+| Add a notification provider | `internal/notify/notify.go`, one existing provider (`slack.go` is the smallest) | new `<type>.go` + `_test.go`, register in `init()`, document keys |
+| Add a monitoring-tool preset | `internal/ingest/mapper.go` (mapping spec), any `presets/*.yaml` | new `presets/<type>.yaml` + firing/resolved samples in `testdata/` + test |
+| Change config keys | `internal/config/config.go`, `validate.go` | update `pager.example.yaml`, README, SETUP |
+
+## Map
+
+```
+cmd/pagerlite/        CLI: serve, check, test, oncall, token (main.go, check.go)
+internal/model/       Event, Incident, Severity, Status (shared types)
+internal/config/      pager.yaml: load, ${ENV}/${file:} interpolation, defaults, validation
+internal/ingest/      webhook body → []Event; mapper + presets/*.yaml; cloudwatch.go (SNS)
+internal/route/       first-match routing rules → policy or drop
+internal/oncall/      rotations + overrides → who is on call
+internal/engine/      incidents, escalation (escalate.go), sending/bundling/retry (dispatch.go),
+                      ack tokens + heartbeats (tokens.go), event handling (events.go)
+internal/notify/      Notifier/Inbound interfaces (notify.go), message text (text.go),
+                      one file per channel type, shared HTTP/template/SSRF helpers
+internal/store/       SQLite schema and queries (all parameterised)
+internal/server/      HTTP: /hooks, /a (ack page), /cb (provider callbacks), /api, rate limits
+pager.example.yaml    fully commented config; must always pass `pagerlite check`
+.env.example          every secret the example config references
+```
+
+Request flow: `server/hooks.go` → `ingest` parser → `engine.Handle` (redact → route →
+`store.Trigger`) → `engine.Tick` (escalate → dispatch → `notify.Notifier.Send`) → person →
+`/a/{token}` or `/cb/{channel}` → `engine.UseToken` / `ActByAddress` → ack/resolve.
+
+## Commands
+
+```bash
+make build      # bin/pagerlite (static, CGO off)
+make test       # go test -race ./...
+make cover      # coverage summary
+make lint       # go vet + gofmt check
+bin/pagerlite check -config pager.example.yaml   # needs the .env.example names set
+```
+
+Every change must leave `make lint test` green.
+
+## Rules
+
+1. **Docs are part of every change.** If you add or rename a config key, channel type,
+   preset, CLI command, API route or behaviour, update in the same change:
+   `README.md` (humans), `SETUP.md` (setup playbook), `pager.example.yaml` + `.env.example`
+   (if config), `DESIGN.md` (if architecture or a decision changes), and this file (if the
+   map or a rule changes). `cmd/pagerlite/main_test.go` fails when a channel type, preset or
+   CLI command is missing from the docs, and when `pager.example.yaml` stops passing check.
+2. **Tests first or alongside.** Table-driven, stdlib `testing`, `httptest` fakes for
+   providers. Keep each package at 80%+ coverage (`make cover`).
+3. **Stay light.** Stdlib plus `gopkg.in/yaml.v3` and `modernc.org/sqlite` only. Ask the
+   maintainer before adding a dependency. Files under ~400 lines, functions under ~50.
+4. **No lock-in.** New providers or sources must be optional and configured only in YAML.
+   Prefer a preset (data) over Go code for new monitoring tools.
+5. **Security invariants (do not weaken):**
+   - secrets only via `${ENV}` / `${file:}`; missing secret fails startup; no default secrets
+   - tokens compared in constant time; ack tokens are 256-bit, stored hashed, single use, expiring
+   - GET on `/a/{token}` never changes state (link previews)
+   - provider callbacks verify signatures against `server.public_url`
+   - `http` channel: https only, TLS verify on, host fixed by config, private IPs blocked by default
+   - `exec` channel: argv only, never a shell; minimal environment
+   - never log tokens, phone numbers, message bodies or raw payloads; log route patterns, not paths
+   - all SQL parameterised; HTML only through `html/template`
+6. **Never lose a page.** Routing always ends in a catch-all; delivery failures retry then
+   fall through; rate caps delay, never drop.
+7. Commit messages: `type: description` (feat, fix, refactor, docs, test, chore, perf, ci).
+
+## Known uncertainties (verify against provider docs before relying on them)
+
+- Exotel: passthru parameter names (`digits`, `CustomField`) and whether `CustomField` from
+  `Calls/connect` reaches a Passthru applet; DLT field names; `TimeLimit`/`TimeOut` units.
+- Twilio: `ContentVariables` with named (non-numeric) variables.
+- Meta WhatsApp Cloud: quick-reply button parameter shape; Graph API version default `v21.0`.
+- Presets written from memory of payload formats: Datadog (`$AGGREG_KEY` stability),
+  New Relic workflow payload, Sentry (legacy plugin only), Uptime Kuma test payload.
+- SMTP: PLAIN auth only (no LOGIN/XOAUTH2).

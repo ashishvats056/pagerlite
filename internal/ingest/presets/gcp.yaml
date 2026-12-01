@@ -1,0 +1,25 @@
+# gcp: Google Cloud Monitoring (Stackdriver) "Webhooks" notification channel,
+# payload schema "version": "1.2".
+#
+# Tool side: Monitoring → Alerting → Edit notification channels → Webhooks →
+# Add new, Endpoint URL https://<public_url>/hooks/<integration>/<token>,
+# then add the channel to your alerting policies. Cloud Monitoring notifies
+# on open and on close by default (policy option "Notify on incident closure").
+#
+# incident.state "open" triggers, "closed" resolves. incident.severity is
+# "Critical", "Error", "Warning" or "No severity" (policy severity level;
+# "No severity" becomes error). The policy's user labels become labels.
+dedup_key: incident.incident_id
+title: incident.policy_name|incident.condition_name
+summary: incident.summary
+severity: incident.severity
+default_severity: error
+status: incident.state
+resolved_values: [closed]
+labels_from: incident.policy_user_labels
+labels:
+  project: incident.scoping_project_id
+  condition: incident.condition_name
+  resource_type: incident.resource.type
+  resource: incident.resource_display_name|incident.resource_name
+links: [incident.url]

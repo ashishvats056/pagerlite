@@ -1,0 +1,20 @@
+# uptimerobot: UptimeRobot "Webhook" alert contact. UptimeRobot replaces
+# *variables* in a body you define; set "Send as JSON (application/json)"
+# and use exactly:
+#
+#   {"monitorID":"*monitorID*","monitorURL":"*monitorURL*",
+#    "monitorFriendlyName":"*monitorFriendlyName*","alertType":"*alertType*",
+#    "alertTypeFriendlyName":"*alertTypeFriendlyName*","alertDetails":"*alertDetails*"}
+#
+# URL to notify: https://<public_url>/hooks/<integration>/<token> (POST).
+# alertType 1 = down (trigger), 2 = up (resolve); other types (e.g. SSL
+# expiry) trigger. One incident per monitor (monitorID).
+dedup_key: monitorID
+title: monitorFriendlyName|monitorURL
+summary: alertDetails|alertTypeFriendlyName
+default_severity: critical
+status: alertType
+resolved_values: ["2"]
+labels:
+  alert_type: alertTypeFriendlyName
+links: [monitorURL]

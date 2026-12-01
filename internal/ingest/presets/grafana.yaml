@@ -1,0 +1,23 @@
+# grafana: Grafana unified alerting (Grafana 9+) "Webhook" contact point.
+# The payload is Alertmanager's ("version": "1" in Grafana's numbering) plus
+# per-alert values, valueString, dashboardURL, panelURL and silenceURL.
+#
+# Tool side: Alerting → Contact points → New → Integration "Webhook",
+# URL https://<public_url>/hooks/<integration>/<token>, HTTP method POST.
+# Grafana sends resolved notifications by default (do not tick
+# "Disable resolved message").
+#
+# NoData and Error states arrive as ordinary firing alerts with
+# alertname=DatasourceNoData / DatasourceError (plus the rule's labels);
+# route or drop them with a label match on alertname if you do not want to
+# be paged for them.
+items: alerts
+dedup_key: fingerprint
+title: annotations.summary|labels.alertname
+summary: annotations.description|valueString
+severity: labels.severity
+default_severity: error
+status: status
+resolved_values: [resolved]
+labels_from: labels
+links: [dashboardURL, panelURL, generatorURL, annotations.runbook_url]

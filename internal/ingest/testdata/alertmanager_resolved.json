@@ -1,0 +1,22 @@
+{
+  "version": "4",
+  "groupKey": "{}:{alertname=\"HighErrorRate\"}",
+  "truncatedAlerts": 0,
+  "status": "resolved",
+  "receiver": "pagerlite",
+  "groupLabels": {"alertname": "HighErrorRate"},
+  "commonLabels": {"alertname": "HighErrorRate"},
+  "commonAnnotations": {},
+  "externalURL": "https://alertmanager.example.com",
+  "alerts": [
+    {
+      "status": "resolved",
+      "labels": {"alertname": "HighErrorRate", "job": "api", "instance": "api-1:9090", "severity": "critical", "team": "payments"},
+      "annotations": {"summary": "API 5xx rate above 5% on api-1"},
+      "startsAt": "2026-11-30T10:00:00Z",
+      "endsAt": "2026-11-30T10:30:00Z",
+      "generatorURL": "https://prometheus.example.com/graph?g0.expr=rate",
+      "fingerprint": "c1d2e3f4a5b6c7d8"
+    }
+  ]
+}
