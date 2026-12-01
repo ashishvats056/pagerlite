@@ -12,6 +12,18 @@ schema, behaviour), Added, Changed, Fixed, Security.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-01
+
+### Upgrade notes
+- Nothing to do: no config or database changes. If a log query reads the escalation level
+  from the "escalating" lines, the key is now `escalation_level`.
+
+### Fixed
+- The "escalating" and "every page of this level failed" log lines wrote the escalation
+  level under the key `level`, a second `level` next to the log level, so log tools showed
+  them as level `2` instead of INFO/WARN and warning filters missed them. Found in a live
+  drill against mock Twilio and WhatsApp.
+
 ## [0.1.0] - 2026-12-01
 
 First release.
