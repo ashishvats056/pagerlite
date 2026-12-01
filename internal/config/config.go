@@ -40,7 +40,10 @@ type Server struct {
 	// Over the cap, pages wait and go out bundled; they are never dropped.
 	MaxPerUserPerHour int      `yaml:"max_notifications_per_user_per_hour"` // default 60
 	AckLinkTTL        Duration `yaml:"ack_link_ttl"`                        // default 72h
-	TickInterval      Duration `yaml:"tick_interval"`                       // default 5s
+	// AckTimeout: an acknowledged incident whose alert fires again after
+	// this long pages again as a new incident. "0s" = never.
+	AckTimeout   *Duration `yaml:"ack_timeout"`   // default 4h
+	TickInterval Duration  `yaml:"tick_interval"` // default 5s
 	// WatchdogURL is pinged (GET) every minute so an outside dead-man's
 	// switch (e.g. healthchecks.io) can alert you if the pager itself dies.
 	WatchdogURL string `yaml:"watchdog_url"`
@@ -170,16 +173,17 @@ func Parse(raw []byte, lookup func(string) (string, bool)) (*Config, error) {
 	if err := interpolate(&root, lookup); err != nil {
 		return nil, err
 	}
-	// Re-encode the resolved tree so we can decode it strictly.
+	// Re-encode the resolved tree so we can decode it strictly. Line numbers
+	// in errors refer to the re-encoded text, so they are mapped back to the
+	// original file (see friendlyYAMLError).
 	resolved, err := yaml.Marshal(&root)
 	if err != nil {
 		return nil, fmt.Errorf("re-encode config: %w", err)
 	}
-	dec := yaml.NewDecoder(bytes.NewReader(resolved))
-	dec.KnownFields(true)
 	var c Config
-	if err := dec.Decode(&c); err != nil {
-		return nil, fmt.Errorf("config: %w", err)
+	if err := decodeStrict(resolved, &c); err != nil {
+		var orig Config
+		return nil, fmt.Errorf("config: %w", friendlyYAMLError(err, decodeStrict(raw, &orig)))
 	}
 	c.applyDefaults()
 	if err := c.Validate(); err != nil {
@@ -208,6 +212,9 @@ func (c *Config) applyDefaults() {
 	if s.BundleWindow == nil {
 		s.BundleWindow = &Duration{30 * time.Second}
 	}
+	if s.AckTimeout == nil {
+		s.AckTimeout = &Duration{4 * time.Hour}
+	}
 	if s.TickInterval.Duration == 0 {
 		s.TickInterval.Duration = 5 * time.Second
 	}
@@ -225,6 +232,14 @@ func (c *Config) applyDefaults() {
 			c.Heartbeats[i].Severity = "critical"
 		}
 	}
+}
+
+// AckExpiry returns the ack timeout (0 = an ack never expires).
+func (s Server) AckExpiry() time.Duration {
+	if s.AckTimeout == nil {
+		return 4 * time.Hour
+	}
+	return s.AckTimeout.Duration
 }
 
 // Bundle returns the bundle window (0 = bundling off).
@@ -258,10 +273,14 @@ func DecodeSettings(settings map[string]any, dst any) error {
 	if err != nil {
 		return err
 	}
-	dec := yaml.NewDecoder(bytes.NewReader(b))
-	dec.KnownFields(true)
-	if err := dec.Decode(dst); err != nil && err.Error() != "EOF" {
-		return err
+	if err := decodeStrict(b, dst); err != nil && err.Error() != "EOF" {
+		return friendlyYAMLError(err, nil) // the line numbers here mean nothing to the user
 	}
 	return nil
+}
+
+func decodeStrict(b []byte, dst any) error {
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	dec.KnownFields(true)
+	return dec.Decode(dst)
 }

@@ -33,6 +33,7 @@ channels:
   sms: {type: fake, to: phone}
   call: {type: fake, to: phone}
   team: {type: slack}
+  sms2: {type: fake, to: phone}
 schedules:
   primary: {start: "2026-01-01 00:00", rotation: weekly, members: [alice]}
 policies:
@@ -50,6 +51,9 @@ policies:
   teamwide:
     levels:
       - {targets: ["user:alice", "user:bob"], notify: [team, sms@5m], escalate_after: 10m}
+  twomsg:
+    levels:
+      - {targets: ["user:alice"], notify: [sms, sms2@1m], escalate_after: 10m}
   looping:
     repeat: 2
     levels:
@@ -63,6 +67,7 @@ routes:
   - {match: {labels: {team: unreachable}}, policy: unreachable}
   - {match: {labels: {team: all}}, policy: teamwide}
   - {match: {labels: {team: looping}}, policy: looping}
+  - {match: {labels: {team: twomsg}}, policy: twomsg}
   - policy: default
 `
 
@@ -121,6 +126,7 @@ func newHarness(t *testing.T) *harness {
 		"sms":  fakeNotifier{name: "sms", mu: &h.mu, log: &h.sent, fails: &h.smsFails},
 		"call": fakeNotifier{name: "call", call: true, mu: &h.mu, log: &h.sent, fails: &zero},
 		"team": fakeNotifier{name: "team", mu: &h.mu, log: &h.sent, fails: &h.teamFails},
+		"sms2": fakeNotifier{name: "sms2", mu: &h.mu, log: &h.sent, fails: &zero},
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	h.e, err = New(cfg, notifiers, st, log, Options{Now: func() time.Time { return h.now }})
@@ -142,6 +148,7 @@ func (h *harness) tick(advance time.Duration) {
 	if err := h.e.Tick(context.Background()); err != nil {
 		h.t.Fatal(err)
 	}
+	h.e.WaitSends()
 }
 
 func (h *harness) take() []sent {
@@ -217,8 +224,8 @@ func TestAckStopsPagingAndTokenFlow(t *testing.T) {
 	if err != nil || changed != 1 || next == "" {
 		t.Fatalf("ack via token: %d %q %v", changed, next, err)
 	}
-	if _, _, err := h.e.UseToken(ctx, page.msg.AckToken, "ack"); !errors.Is(err, ErrTokenInvalid) {
-		t.Fatalf("token reuse must fail: %v", err)
+	if n, again, err := h.e.UseToken(ctx, page.msg.AckToken, "ack"); err != nil || n != 0 || again == "" {
+		t.Fatalf("a second ack (double tap) changes nothing and keeps the link: %d %q %v", n, again, err)
 	}
 	h.tick(10 * time.Minute)
 	if got := h.take(); len(got) != 0 {
@@ -290,7 +297,7 @@ func TestMissingContactFallsThrough(t *testing.T) {
 	}
 }
 
-func TestBundlingAndRateCap(t *testing.T) {
+func TestBundling(t *testing.T) {
 	h := newHarness(t)
 	h.trigger("a", nil)
 	h.tick(0)
@@ -310,14 +317,6 @@ func TestBundlingAndRateCap(t *testing.T) {
 	}
 	if !strings.Contains(got[0].msg.Headline(), "2 incidents") {
 		t.Fatalf("bundle headline: %s", got[0].msg.Headline())
-	}
-	// Cap is 5/hour; alice already got 2 sms. Send 3 more, then the 6th waits.
-	for i, k := range []string{"d", "e", "f", "g"} {
-		h.trigger(k, nil)
-		h.tick(31 * time.Second)
-		if n := len(h.take()); (i < 3 && n != 1) || (i == 3 && n != 0) {
-			t.Fatalf("page %s: got %d sends", k, n)
-		}
 	}
 }
 

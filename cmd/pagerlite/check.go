@@ -30,7 +30,8 @@ func check(path string, out io.Writer) error {
 	var inbound []string
 	for name, n := range notifiers {
 		if _, ok := n.(notify.Inbound); ok {
-			inbound = append(inbound, fmt.Sprintf("  %-18s %s/cb/%s", name, cfg.Server.PublicURL, name))
+			inbound = append(inbound, fmt.Sprintf("  %-18s %s/cb/%s%s", name, cfg.Server.PublicURL, name,
+				callbackHint[cfg.Channels[name].Type]))
 		}
 	}
 	if len(inbound) > 0 {
@@ -48,12 +49,20 @@ func check(path string, out io.Writer) error {
 	return nil
 }
 
+// callbackHint says where each provider needs the callback URL.
+var callbackHint = map[string]string{
+	"twilio_call":     "  (set automatically on each call; nothing to configure)",
+	"whatsapp_cloud":  "  (Meta app → WhatsApp → Configuration → Webhook)",
+	"twilio_whatsapp": "  (the WhatsApp sender's incoming message webhook)",
+	"exotel_call":     "/  (the Passthru URL in your Exotel flow)",
+}
+
 // mask shows enough of a token to recognise it without printing it whole.
 func mask(t string) string {
 	if len(t) <= 8 {
 		return "****"
 	}
-	return t[:4] + "…" + t[len(t)-4:] + "  (full token is in your config)"
+	return t[:4] + "…" + t[len(t)-4:] + "  (full token: the value in your .env)"
 }
 
 func warnings(cfg *config.Config, notifiers map[string]notify.Notifier) []string {
@@ -89,7 +98,37 @@ func warnings(cfg *config.Config, notifiers map[string]notify.Notifier) []string
 		}
 	}
 	out = append(out, noteWarnings(cfg)...)
+	out = append(out, unusedWarnings(cfg)...)
 	sort.Strings(out)
+	return out
+}
+
+// unusedWarnings flags channels no policy uses and policies no route uses;
+// usually a typo or a leftover.
+func unusedWarnings(cfg *config.Config) []string {
+	usedCh, usedPol := map[string]bool{}, map[string]bool{}
+	for _, pol := range cfg.Policies {
+		for _, l := range pol.Levels {
+			for _, raw := range l.Notify {
+				step, _ := config.ParseStep(raw)
+				usedCh[step.Channel] = true
+			}
+		}
+	}
+	for _, r := range cfg.Routes {
+		usedPol[r.Policy] = true
+	}
+	var out []string
+	for name := range cfg.Channels {
+		if !usedCh[name] {
+			out = append(out, fmt.Sprintf("channel %q is not used by any policy", name))
+		}
+	}
+	for name := range cfg.Policies {
+		if !usedPol[name] {
+			out = append(out, fmt.Sprintf("policy %q is not used by any route", name))
+		}
+	}
 	return out
 }
 

@@ -36,7 +36,10 @@ monitoring tool ──POST /hooks/{integration}/{token}──► parse (preset o
    ack/resolve ◄── link page · "press 1" on the call · WhatsApp button or reply · API
 ```
 
-- **Dedup:** the same alert firing again does not page again while the incident is open.
+- **Dedup:** the same alert firing again does not page again while the incident is open,
+  except when it should: if nobody answered the whole escalation, if its severity went
+  up, or if it was acknowledged more than `ack_timeout` (4 h) ago, the firing opens a
+  new incident that pages from the start.
 - **Escalation:** each policy level pages its targets through ordered steps
   (`whatsapp`, then `call@2m`), and moves to the next level after `escalate_after`.
 - **Delivery failures:** a provider error is retried after 10 s and 30 s, then the next
@@ -48,7 +51,13 @@ monitoring tool ──POST /hooks/{integration}/{token}──► parse (preset o
   carry this note only if the template includes it; `pagerlite check` warns when one does not.
 - **Alert storms:** pages due to the same person within `bundle_window` go out as one
   message ("12 incidents: …") with one link that acks them all.
-- **Resolve notices** go to everyone who was paged by message (never by phone).
+- **Resolve notices:** one per person who was paged, on the first message channel that
+  reached them (never by phone), plus one per Slack channel.
+- **Hourly cap** (`max_notifications_per_user_per_hour`): counts alert pages only. Over it,
+  follow-up pages wait (bundled) and the API shows why; a new incident's first page always
+  goes out.
+- **Slow providers** never hold up other people's pages or escalation: sends run in the
+  background, and a page whose send was cut off by a crash is sent again.
 - **Heartbeats:** a cron job or backup that stops pinging opens an incident.
 - **Watchdog:** pagerlite pings an outside dead-man's switch every minute, so you also
   hear about it if the pager itself dies.
@@ -77,6 +86,8 @@ Docker:
 
 ```bash
 docker build -t pagerlite .
+# the container runs as uid 65532: pager.yaml must be readable by it (it holds no
+# secrets, so chmod 644 is fine; secrets stay in .env)
 docker run -d --name pagerlite --restart unless-stopped --env-file .env \
   -v $PWD/pager.yaml:/app/pager.yaml:ro -v pagerlite-data:/app/data -p 8080:8080 pagerlite
 
@@ -187,7 +198,8 @@ All under `/api`, with `Authorization: Bearer <server.api_tokens entry>`. Respon
   repeated guessing is rate-limited.
 - Twilio and Meta callbacks are signature-checked against `server.public_url`. Exotel
   does not sign requests, so its callback URL carries an unguessable single-use token.
-- Ack links: 256-bit random, stored hashed, single use, expire (`ack_link_ttl`, 72 h).
+- Ack links: 256-bit random, stored hashed, expire (`ack_link_ttl`, 72 h). Acknowledge can
+  be repeated (a double tap is harmless) and the same link resolves later; resolving spends it.
   Opening a link never acts on its own (chat apps prefetch links), only the button does.
 - The `http` channel only calls https, keeps TLS verification on, never lets alert data
   change the destination host, and refuses private/loopback/metadata addresses unless
@@ -208,6 +220,11 @@ All under `/api`, with `Authorization: Bearer <server.api_tokens entry>`. Respon
   template rejects the link, leave it out of SMS and rely on a WhatsApp or call step to ack.
 - No WhatsApp call channel is built in (see Channels).
 - Test pages (`pagerlite test`) carry no ack token: pressing 1 on a test call is rejected.
+- An ack from the link in a Slack post is recorded as the first person that level paged.
+- Reload (SIGHUP) applies everything except `listen`, `data_dir` and `tick_interval`, and
+  secrets: `${ENV}` values come from the process environment, so a changed `.env` needs a
+  restart. The log names any setting that is waiting for a restart.
+- `exec` and `http` channel timeouts are at most 25 s; start long work in the background.
 - Some failures (carrier filtering, unanswered calls) only show up later, not as API
   errors; the next notify step covers them. Always include a call step for critical alerts.
 - CloudWatch: SNS message signatures are not verified; the URL token is the authentication.

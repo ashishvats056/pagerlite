@@ -17,6 +17,10 @@ import (
 // maxErrorBody is how much of a provider's error response is read.
 const maxErrorBody = 8 << 10
 
+// MaxSendTime is the longest a channel may take for one send. The engine
+// gives up on a send after 30s, so channel timeouts stay below that.
+const MaxSendTime = 25 * time.Second
+
 // fallbackTimeout applies only when Env.Client is nil (tests, tools).
 const fallbackTimeout = 15 * time.Second
 

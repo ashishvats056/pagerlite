@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -62,12 +63,20 @@ func run(args []string, out io.Writer) error {
 		fmt.Fprintf(out, usage, version)
 		return errors.New("missing command")
 	}
+	switch args[0] {
+	case "help", "-h", "-help", "--help":
+		fmt.Fprintf(out, usage, version)
+		return nil
+	}
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	cfgPath := fs.String("config", envOr("PAGERLITE_CONFIG", "pager.yaml"), "path to pager.yaml")
 	user := fs.String("user", "", "user id (test)")
 	channel := fs.String("channel", "", "channel name (test)")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("unexpected argument %q (use -config <file> to choose the config)", fs.Arg(0))
 	}
 	switch args[0] {
 	case "serve":
@@ -112,7 +121,7 @@ func load(path string, log *slog.Logger) (*config.Config, map[string]notify.Noti
 	// swapped in unless the whole config is usable.
 	for _, in := range cfg.Integrations {
 		if _, err := ingest.Build(in); err != nil {
-			return nil, nil, fmt.Errorf("integration %q: %w", in.Name, err)
+			return nil, nil, err // already names the integration
 		}
 	}
 	return cfg, notifiers, nil
@@ -137,26 +146,33 @@ func serve(path string) error {
 	if err != nil {
 		return err
 	}
+	ln, err := net.Listen("tcp", cfg.Server.Listen) // fail before claiming to have started
+	if err != nil {
+		return fmt.Errorf("listen on %s: %w", cfg.Server.Listen, err)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	go eng.Run(ctx)
+	engineDone := make(chan struct{})
+	go func() { eng.Run(ctx); close(engineDone) }()
 	go reloadOnHUP(ctx, path, eng, srv, log)
 
-	hs := &http.Server{Addr: cfg.Server.Listen, Handler: srv.Handler(),
+	hs := &http.Server{Handler: srv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
 		WriteTimeout: 45 * time.Second, IdleTimeout: 120 * time.Second}
 	errc := make(chan error, 1)
-	go func() { errc <- hs.ListenAndServe() }()
-	log.Info("pagerlite started", "version", version, "listen", cfg.Server.Listen, "public_url", cfg.Server.PublicURL)
+	go func() { errc <- hs.Serve(ln) }()
+	log.Info("pagerlite started", "version", version, "listen", ln.Addr().String(), "public_url", cfg.Server.PublicURL)
 	select {
 	case err := <-errc:
 		return err
 	case <-ctx.Done():
 	}
-	log.Info("shutting down")
+	log.Info("shutting down; finishing pages already being sent")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return hs.Shutdown(shutdownCtx)
+	err = hs.Shutdown(shutdownCtx)
+	<-engineDone
+	return err
 }
 
 // reloadOnHUP re-reads the config on SIGHUP. An invalid file is rejected
@@ -172,6 +188,7 @@ func reloadOnHUP(ctx context.Context, path string, eng *engine.Engine, srv *serv
 		case <-hup:
 		}
 		cfg, notifiers, err := load(path, log)
+		old := eng.Config()
 		if err == nil {
 			err = eng.Reload(cfg, notifiers)
 		}
@@ -183,7 +200,27 @@ func reloadOnHUP(ctx context.Context, path string, eng *engine.Engine, srv *serv
 			continue
 		}
 		log.Info("config reloaded")
+		for _, key := range restartOnly(old, cfg) {
+			log.Warn("this setting changed but only takes effect after a restart", "key", key)
+		}
 	}
+}
+
+// restartOnly lists changed settings that a reload cannot apply. Secrets
+// from ${ENV} are read from the process environment, so a changed .env
+// also needs a restart (documented in SETUP.md).
+func restartOnly(old, cur *config.Config) []string {
+	var keys []string
+	if old.Server.Listen != cur.Server.Listen {
+		keys = append(keys, "server.listen")
+	}
+	if old.Server.DataDir != cur.Server.DataDir {
+		keys = append(keys, "server.data_dir")
+	}
+	if old.Server.TickInterval != cur.Server.TickInterval {
+		keys = append(keys, "server.tick_interval")
+	}
+	return keys
 }
 
 func testPage(path, user, channel string, out io.Writer) error {

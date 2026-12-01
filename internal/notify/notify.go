@@ -120,6 +120,13 @@ func Types() []string {
 	return out
 }
 
+// addressed lists the built-in types that send to one person's contact, so
+// they need `to`. slack posts to a fixed place; http and exec decide.
+var addressed = map[string]bool{
+	"twilio_sms": true, "twilio_call": true, "twilio_whatsapp": true, "exotel_sms": true,
+	"exotel_call": true, "whatsapp_cloud": true, "email": true,
+}
+
 // Build constructs every configured channel and reports all errors together.
 func Build(cfg *config.Config, env Env) (map[string]Notifier, error) {
 	out := map[string]Notifier{}
@@ -129,6 +136,11 @@ func Build(cfg *config.Config, env Env) (map[string]Notifier, error) {
 		if !ok {
 			problems = append(problems, fmt.Sprintf("channel %q: unknown type %q (known: %s)",
 				name, ch.Type, strings.Join(Types(), ", ")))
+			continue
+		}
+		if addressed[ch.Type] && ch.To == "" {
+			problems = append(problems, fmt.Sprintf("channel %q (%s) needs `to:` naming the contact key "+
+				"to send to, e.g. to: phone", name, ch.Type))
 			continue
 		}
 		n, err := f(name, ch, env)

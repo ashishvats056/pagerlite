@@ -145,12 +145,18 @@ func TestNotificationQueue(t *testing.T) {
 	if err := s.MarkSent(ctx, []int64{due[0].ID}, sendID, t0.Add(11*time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	last, ok, _ := s.LastSend(ctx, "alice", "sms")
+	last, ok, _ := s.LastSend(ctx, "alice", "sms", "alert")
 	if !ok || !last.Equal(t0.Add(11*time.Second)) {
 		t.Fatalf("last send: %v %v", last, ok)
 	}
-	if c, _ := s.SendsSince(ctx, "alice", t0); c != 1 {
+	if _, ok, _ := s.LastSend(ctx, "alice", "sms", "resolved"); ok {
+		t.Fatal("no resolved notice was sent")
+	}
+	if c, _ := s.SendsSince(ctx, "alice", "alert", t0); c != 1 {
 		t.Fatalf("sends since: %d", c)
+	}
+	if c, _ := s.SendsSince(ctx, "alice", "resolved", t0); c != 0 {
+		t.Fatalf("resolved sends since: %d", c)
 	}
 	via, _ := s.AlertedVia(ctx, inc.ID)
 	if len(via) != 1 || via[0] != (Delivery{"alice", "sms"}) {
@@ -233,5 +239,45 @@ func TestHeartbeatsAndPurge(t *testing.T) {
 	}
 	if err := s.Ping(ctx); err != nil {
 		t.Fatalf("db ping: %v", err)
+	}
+}
+
+// TriggerOrReplace closes the open incident and opens a new one when asked;
+// LatestCreated sees both; DeferWithReason records why a page waits.
+func TestReplaceLatestAndDeferReason(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	first, _, _ := s.Trigger(ctx, event("k"), "default", t0)
+	second, created, err := s.TriggerOrReplace(ctx, event("k"), "default", t0.Add(time.Minute),
+		func(Incident) bool { return true })
+	if err != nil || !created || second.ID == first.ID {
+		t.Fatalf("replace: %+v %v %v", second, created, err)
+	}
+	old, _ := s.Incident(ctx, first.ID)
+	if old.Status != "resolved" || old.ResolvedBy != SupersededBy {
+		t.Fatalf("old incident: %+v", old)
+	}
+	at, ok, err := s.LatestCreated(ctx, "am", "k")
+	if err != nil || !ok || !at.Equal(t0.Add(time.Minute)) {
+		t.Fatalf("latest created: %v %v %v", at, ok, err)
+	}
+	if _, ok, _ := s.LatestCreated(ctx, "am", "none"); ok {
+		t.Fatal("no incident for that key")
+	}
+	s.Enqueue(ctx, Notification{IncidentID: second.ID, Kind: "alert", UserID: "alice", Channel: "sms",
+		NextAttemptAt: t0, CreatedAt: t0})
+	queued, _ := s.ForIncident(ctx, second.ID)
+	id := queued[0].ID
+	if err := s.DeferWithReason(ctx, []int64{id}, t0.Add(time.Hour), "delayed: test"); err != nil {
+		t.Fatal(err)
+	}
+	notes, _ := s.ForIncident(ctx, second.ID)
+	if notes[0].LastError != "delayed: test" || !notes[0].NextAttemptAt.Equal(t0.Add(time.Hour)) {
+		t.Fatalf("deferred note: %+v", notes[0])
+	}
+	sendID, _ := s.RecordSend(ctx, "alice", "sms", "alert", true, "", t0)
+	s.MarkSent(ctx, []int64{id}, sendID, t0)
+	if notes, _ = s.ForIncident(ctx, second.ID); notes[0].LastError != "" {
+		t.Fatalf("a delay reason is cleared once sent: %+v", notes[0])
 	}
 }

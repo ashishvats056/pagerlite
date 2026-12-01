@@ -70,6 +70,22 @@ func clean(s string, n int) string {
 	return strings.TrimSpace(string(r[:n]))
 }
 
+// oneLine collapses all whitespace runs (newlines included) to one space,
+// so titles stay single-line in headlines, SMS and PAGER_HEADLINE.
+func oneLine(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
+// fingerprint is a stable key for an item that has no title and no dedup
+// key: the hash of its JSON.
+func fingerprint(item any) string {
+	b, err := json.Marshal(item)
+	if err != nil {
+		return ""
+	}
+	return "body:" + hashKey(string(b))
+}
+
 // hashKey is the hex of the first 16 bytes of sha256(parts joined by NUL).
 func hashKey(parts ...string) string {
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))

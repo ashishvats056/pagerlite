@@ -78,7 +78,8 @@ Every change must leave `make lint test` green.
    Prefer a preset (data) over Go code for new monitoring tools.
 5. **Security invariants (do not weaken):**
    - secrets only via `${ENV}` / `${file:}`; missing secret fails startup; no default secrets
-   - tokens compared in constant time; ack tokens are 256-bit, stored hashed, single use, expiring
+   - tokens compared in constant time; ack tokens are 256-bit, stored hashed, expiring; ack is
+     repeatable, resolve spends the token
    - GET on `/a/{token}` never changes state (link previews)
    - provider callbacks verify signatures against `server.public_url`
    - `http` channel: https only, TLS verify on, host fixed by config, private IPs blocked by default

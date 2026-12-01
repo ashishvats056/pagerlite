@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"regexp"
 	"strings"
@@ -47,6 +48,14 @@ func (c *Config) validateServer(v *validator) {
 		v.add("server.public_url %q is not a valid URL", s.PublicURL)
 	} else if u.Scheme != "https" && !isLocalHost(u.Hostname()) {
 		v.add("server.public_url must use https (http is allowed only for localhost)")
+	} else if strings.Trim(u.Path, "/") != "" || u.RawQuery != "" {
+		v.add("server.public_url must be just scheme and host (no path): serve pagerlite on its own host name")
+	}
+	if _, port, err := net.SplitHostPort(s.Listen); err != nil || port == "" {
+		v.add("server.listen %q must be host:port or :port, e.g. \":8080\" or \"127.0.0.1:8080\"", s.Listen)
+	}
+	if s.AckTimeout != nil && s.AckTimeout.Duration < 0 {
+		v.add("server.ack_timeout cannot be negative (\"0s\" turns it off)")
 	}
 	if len(s.APITokens) == 0 {
 		v.add("server.api_tokens needs at least one token")
@@ -108,7 +117,20 @@ func (c *Config) validateChannels(v *validator) {
 		if ch.Type == "" {
 			v.add("channel %q has no type", name)
 		}
+		if ch.To != "" && !c.anyUserHas(ch.To) {
+			v.add("channel %q: to: %q, but no user has a %q contact (check the spelling under users[].contacts)",
+				name, ch.To, ch.To)
+		}
 	}
+}
+
+func (c *Config) anyUserHas(contact string) bool {
+	for _, u := range c.Users {
+		if u.Contacts[contact] != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *Config) validateSchedules(v *validator, users map[string]bool) {
@@ -158,6 +180,9 @@ func (c *Config) validatePolicies(v *validator, users map[string]bool) {
 		}
 		for li, l := range p.Levels {
 			where := fmt.Sprintf("policy %q level %d", name, li+1)
+			if l.EscalateAfter.Duration < minEscalateAfter {
+				v.add("%s: escalate_after must be at least %s", where, minEscalateAfter)
+			}
 			if len(l.Targets) == 0 {
 				v.add("%s has no targets", where)
 			}
@@ -233,6 +258,9 @@ func (c *Config) validateIntegrations(v *validator) {
 		if h.Interval.Duration < time.Minute {
 			v.add("heartbeat %q interval must be at least 1m", h.Name)
 		}
+		if !severities[h.Severity] {
+			v.add("heartbeat %q severity %q must be one of critical, error, warning, info", h.Name, h.Severity)
+		}
 	}
 }
 
@@ -241,11 +269,16 @@ func (c *Config) validateRoutes(v *validator) {
 		v.add("the last route must be a catch-all with no match and a policy " +
 			"(e.g. `- policy: default`), so no alert is ever left unrouted")
 	}
+	sources := c.knownSources()
 	for i, r := range c.Routes {
 		where := fmt.Sprintf("routes[%d]", i)
 		if r.Drop == (r.Policy != "") {
 			v.add("%s must set exactly one of policy or drop", where)
 		}
+		if r.Match.IsEmpty() && i < len(c.Routes)-1 {
+			v.add("%s matches everything, so the routes after it never run; move it to the end", where)
+		}
+		c.checkMatchValues(v, where, r.Match, sources)
 		if r.Policy != "" {
 			if _, ok := c.Policies[r.Policy]; !ok {
 				v.add("%s uses unknown policy %q", where, r.Policy)
@@ -273,6 +306,9 @@ func (c *Config) validateRoutes(v *validator) {
 			if _, err := ParseClock(tw.To); err != nil {
 				v.add("%s time.to: %v", where, err)
 			}
+			if tw.From != "" && tw.From == tw.To {
+				v.add("%s time: from and to are both %q, so the window is empty", where, tw.From)
+			}
 			for _, d := range tw.Days {
 				if _, ok := weekdays[strings.ToLower(d)]; !ok {
 					v.add("%s time.days: %q is not mon..sun", where, d)
@@ -280,6 +316,51 @@ func (c *Config) validateRoutes(v *validator) {
 			}
 		}
 	}
+}
+
+// minEscalateAfter keeps a typo (or a negative value) from racing through
+// every level in one tick.
+const minEscalateAfter = 10 * time.Second
+
+var severities = map[string]bool{"critical": true, "error": true, "warning": true, "info": true}
+
+// knownSources are the values an event's source can take: integration
+// types (a preset name, mapped, generic, cloudwatch) and heartbeat.
+func (c *Config) knownSources() map[string]bool {
+	out := map[string]bool{"heartbeat": true}
+	for _, in := range c.Integrations {
+		out[in.Type] = true
+	}
+	return out
+}
+
+// checkMatchValues catches route conditions that can never match.
+func (c *Config) checkMatchValues(v *validator, where string, m Match, sources map[string]bool) {
+	for _, sev := range m.Severity {
+		if !severities[sev] {
+			v.add("%s severity %q never matches: alerts are normalised to critical, error, warning or info", where, sev)
+		}
+	}
+	if m.Integration != "" && !c.hasSourceName(m.Integration) {
+		v.add("%s integration %q is not an integration or heartbeat name", where, m.Integration)
+	}
+	if m.Source != "" && !sources[m.Source] {
+		v.add("%s source %q is not the type of any integration (or heartbeat)", where, m.Source)
+	}
+}
+
+func (c *Config) hasSourceName(name string) bool {
+	for _, in := range c.Integrations {
+		if in.Name == name {
+			return true
+		}
+	}
+	for _, h := range c.Heartbeats {
+		if h.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 var urlSafeName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)

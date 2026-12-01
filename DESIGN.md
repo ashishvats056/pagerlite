@@ -80,10 +80,23 @@ monitoring tool ──POST /hooks/{integration}/{token}──► ingest parser (
   incident.
 - **bundling**: the first page to a person on a channel goes out at once; later ones within
   `bundle_window` wait and go out as one message with one link that covers them all.
-- **cap**: over `max_notifications_per_user_per_hour`, pages wait a minute and retry, bundled.
-- **ack** stops paging. **resolve** (source, link, reply, API) closes the incident and sends a
-  short resolved notice on message channels that paged someone (never calls).
-- **heartbeats**: no ping for `interval` → incident; next ping resolves it.
+- **cap**: alert pages over `max_notifications_per_user_per_hour` wait a minute and retry,
+  bundled, with "delayed: hourly notification cap reached" in the API. The first page of a
+  new incident is never held, and resolved notices do not count.
+- **sending** runs in the background: each tick claims due notifications with a lease
+  (`sendLease`) and starts one goroutine per person, so a slow provider never holds up
+  escalation or other people. A send cut off by a crash becomes due again when the lease
+  ends (at-least-once).
+- **ack** stops paging. **resolve** (source, link, reply, API) closes the incident and sends
+  one short resolved notice per person, on the first message channel that reached them
+  (never calls), plus one per Slack channel.
+- **re-firing**: an alert that fires again while its incident is open is deduplicated,
+  unless the incident is exhausted, the new severity is higher, or it was acked more than
+  `ack_timeout` ago. Then the old incident closes (`resolved_by: pagerlite:refired`) and a
+  new one pages from the start.
+- **heartbeats**: no ping for `interval` → incident (one per missed period, so a manual
+  resolve stays resolved until the next ping); next ping resolves it. After a restart an
+  overdue heartbeat gets 2 minutes' grace, not a whole interval.
 - **watchdog**: GET `server.watchdog_url` every minute so an outside service notices if the
   pager itself is down.
 - **reload** (SIGHUP): the whole config is validated first; open incidents keep their policy
@@ -106,7 +119,10 @@ monitoring tool ──POST /hooks/{integration}/{token}──► ingest parser (
 | Rate cap delays, never drops | a cap must not cause a missed page |
 | Last route must be a catch-all | no alert can be silently unrouted |
 | Ack link GET renders only; POST acts | chat apps prefetch links |
-| Single-use ack tokens; after ack a new one is issued for resolve; 72 h expiry | follows magic-link rules while still allowing ack-then-resolve |
+| Ack link: ack is repeatable, resolve spends it; 72 h expiry | the link in the message keeps working for resolve, and a double tap is harmless; acking twice changes nothing |
+| Re-fire after exhaustion, severity rise or `ack_timeout` | a deduplicated alert must never go silent for good |
+| Sends in the background with a lease | one hung provider must not delay anyone else's page |
+| Cap holds follow-ups only | a busy hour must not hide a brand-new incident |
 | Outbound watchdog ping | a dead pager otherwise fails silently |
 | SNS signatures not verified | the URL token authenticates; verification would add cert fetching; documented |
 
@@ -116,10 +132,12 @@ monitoring tool ──POST /hooks/{integration}/{token}──► ingest parser (
   headers); several tokens per integration allow overlap rotation; constant-time compare;
   wrong token = 404; failed attempts rate-limited per client IP.
 - Provider callbacks verified: Twilio `X-Twilio-Signature` and Meta `X-Hub-Signature-256`,
-  both computed against `server.public_url`; Exotel (unsigned) needs the single-use token.
+  both computed against `server.public_url` (which therefore may not carry a path);
+  Exotel (unsigned) needs the unguessable token.
 - CloudWatch SNS `SubscribeURL` fetched only if https and host matches
   `sns.<region>.amazonaws.com(.cn)`, no redirects (no SSRF via payload).
-- Ack links: 256-bit CSPRNG token, stored as SHA-256, single use, expire after `ack_link_ttl`.
+- Ack links: 256-bit CSPRNG token, stored as SHA-256, expire after `ack_link_ttl`; acking is
+  repeatable (idempotent), resolving spends the token.
 - `http` channel: https only, TLS verification on, host fixed by config, URL template values
   query-escaped, private/loopback/link-local/CGNAT/reserved addresses (including IPv4 embedded
   in NAT64, 6to4 and IPv4-compatible IPv6) blocked at dial time (DNS-rebinding safe) unless

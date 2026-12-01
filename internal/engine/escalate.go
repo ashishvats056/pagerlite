@@ -38,7 +38,8 @@ func (e *Engine) escalateOne(ctx context.Context, inc store.Incident, now time.T
 	cfg := e.Config()
 	pol, ok := cfg.Policies[inc.Policy]
 	if !ok {
-		e.log.Warn("incident policy no longer exists, using catch-all", "id", inc.ID, "policy", inc.Policy)
+		e.warnOnce("missing-policy:"+inc.Policy, "incident policy no longer exists, using the catch-all route's policy",
+			"policy", inc.Policy)
 		pol = cfg.Policies[e.fallbackPolicy()]
 	}
 	if len(pol.Levels) == 0 {

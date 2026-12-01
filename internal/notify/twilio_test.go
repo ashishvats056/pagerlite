@@ -22,7 +22,7 @@ func TestTwilioSMSFactoryErrors(t *testing.T) {
 		{"auth_token: x\nfrom: '+1'", "account_sid is required"},
 		{"account_sid: AC1\nfrom: '+1'", "auth_token is required"},
 		{twilioAuthYAML, "from or messaging_service_sid is required"},
-		{twilioAuthYAML + "from: '+1'\nfrom_number: x", "field from_number not found"},
+		{twilioAuthYAML + "from: '+1'\nfrom_number: x", "unknown key \"from_number\""},
 		{twilioAuthYAML + "from: '+1'\napi_base: http://evil.example", "api_base must use https"},
 		{twilioAuthYAML + "from: '+1'\nmax_length: -1", "max_length cannot be negative"},
 		{twilioAuthYAML + "from: '+1'\nbody_template: '{{.Nope}}'", "body_template"},

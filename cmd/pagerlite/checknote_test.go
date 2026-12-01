@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"reflect"
 	"strings"
 	"testing"
@@ -51,5 +52,30 @@ func TestFallThroughChannels(t *testing.T) {
 	cfg.Channels = map[string]config.Channel{"third": {Type: "exotel_call"}}
 	if w := noteWarnings(cfg); len(w) != 1 || !strings.Contains(w[0], `channel "third"`) {
 		t.Fatalf("warnings: %v", w)
+	}
+}
+
+func TestHelpArgsAndUnused(t *testing.T) {
+	var out bytes.Buffer
+	if err := run([]string{"--help"}, &out); err != nil || !strings.Contains(out.String(), "usage:") {
+		t.Fatalf("--help: %v %q", err, out.String())
+	}
+	if err := run([]string{"check", "other.yaml"}, &bytes.Buffer{}); err == nil ||
+		!strings.Contains(err.Error(), "-config") {
+		t.Fatalf("a stray argument must not be ignored: %v", err)
+	}
+	cfg := &config.Config{
+		Channels: map[string]config.Channel{"sms": {}, "spare": {}},
+		Policies: map[string]config.Policy{"p": {Levels: []config.Level{{Notify: []string{"sms"}}}}, "old": {}},
+		Routes:   []config.Route{{Policy: "p"}},
+	}
+	w := strings.Join(unusedWarnings(cfg), "\n")
+	if !strings.Contains(w, `channel "spare"`) || !strings.Contains(w, `policy "old"`) || strings.Contains(w, `"sms"`) {
+		t.Fatalf("unused warnings: %s", w)
+	}
+	a, b := &config.Config{}, &config.Config{}
+	b.Server.Listen = ":9090"
+	if keys := restartOnly(a, b); len(keys) != 1 || keys[0] != "server.listen" {
+		t.Fatalf("restart-only keys: %v", keys)
 	}
 }

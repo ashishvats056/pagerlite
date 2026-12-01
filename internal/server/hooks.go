@@ -80,8 +80,13 @@ func (s *Server) confirm(w http.ResponseWriter, r *http.Request, name, url strin
 
 // heartbeatGet lets cron jobs ping with a plain `curl URL`.
 func (s *Server) heartbeatGet(w http.ResponseWriter, r *http.Request) {
-	hb, ok := findHeartbeat(s.eng.Config(), r.PathValue("name"))
+	cfg := s.eng.Config()
+	hb, ok := findHeartbeat(cfg, r.PathValue("name"))
 	if !ok {
+		if in, isIn := findIntegration(cfg, r.PathValue("name")); isIn && tokenOK(r.PathValue("token"), in.Tokens) {
+			writeErr(w, http.StatusMethodNotAllowed, "this webhook URL works: monitoring tools send alerts to it with POST")
+			return
+		}
 		s.denied(w, r)
 		return
 	}

@@ -41,7 +41,7 @@ type emailSettings struct {
 
 const (
 	smtpDialTimeout    = 15 * time.Second
-	smtpSessionTimeout = 60 * time.Second
+	smtpSessionTimeout = MaxSendTime
 )
 
 // smtpDialFunc opens the connection; implicit TLS when tlsCfg is non-nil.

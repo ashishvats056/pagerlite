@@ -68,10 +68,11 @@ func newExec(_ string, ch config.Channel, _ Env) (Notifier, error) {
 		return nil, fmt.Errorf("command[0] %s is not an executable file", s.Command[0])
 	}
 	if s.Timeout.Duration == 0 {
-		s.Timeout.Duration = 30 * time.Second
+		s.Timeout.Duration = MaxSendTime
 	}
-	if s.Timeout.Duration < 0 {
-		return nil, errors.New("timeout cannot be negative")
+	if s.Timeout.Duration < 0 || s.Timeout.Duration > MaxSendTime {
+		return nil, fmt.Errorf("timeout must be between 0 and %s (start longer work in the background "+
+			"and exit, so pages are not held up)", MaxSendTime)
 	}
 	for k := range s.Env {
 		if !envNameRe.MatchString(k) || strings.HasPrefix(k, "PAGER_") {

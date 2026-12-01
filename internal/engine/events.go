@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"pagerlite/internal/model"
 	"pagerlite/internal/notify"
@@ -37,7 +38,10 @@ func (e *Engine) Handle(ctx context.Context, ev model.Event) (Outcome, error) {
 	if d.Policy == "" { // cannot happen with a valid config, but never lose an alert
 		d.Policy = e.fallbackPolicy()
 	}
-	inc, created, err := e.store.Trigger(ctx, ev, d.Policy, e.now())
+	now := e.now()
+	inc, created, err := e.store.TriggerOrReplace(ctx, ev, d.Policy, now, func(old store.Incident) bool {
+		return e.shouldRefire(cfg.Server.AckExpiry(), old, ev, now)
+	})
 	if err != nil {
 		return Outcome{}, fmt.Errorf("store incident: %w", err)
 	}
@@ -48,6 +52,32 @@ func (e *Engine) Handle(ctx context.Context, ev model.Event) (Outcome, error) {
 		"severity", ev.Severity, "policy", d.Policy)
 	e.Kick()
 	return Outcome{Result: "created", IncidentID: inc.ID}, nil
+}
+
+// shouldRefire decides whether an alert firing again replaces its open
+// incident with a new one that pages from the start: when nobody answered
+// the whole escalation, when the severity went up, or when an ack is older
+// than ackTimeout (0 = acks never expire).
+func (e *Engine) shouldRefire(ackTimeout time.Duration, old store.Incident, ev model.Event, now time.Time) bool {
+	var why string
+	switch {
+	case old.Exhausted:
+		why = "escalation was exhausted"
+	case severityRank(ev.Severity) > severityRank(old.Severity):
+		why = "severity went up"
+	case old.Status == model.StatusAcknowledged && ackTimeout > 0 && old.AckedAt != nil &&
+		now.Sub(*old.AckedAt) >= ackTimeout:
+		why = "acknowledgement timed out"
+	default:
+		return false
+	}
+	e.log.Info("alert fired again, opening a new incident", "old_id", old.ID, "reason", why)
+	return true
+}
+
+func severityRank(s model.Severity) int {
+	return map[model.Severity]int{model.SeverityInfo: 1, model.SeverityWarning: 2,
+		model.SeverityError: 3, model.SeverityCritical: 4}[s]
 }
 
 func (e *Engine) resolveByKey(ctx context.Context, ev model.Event) (Outcome, error) {
@@ -81,8 +111,9 @@ func (e *Engine) Acknowledge(ctx context.Context, ids []int64, by string) (int, 
 	return changed, nil
 }
 
-// Resolve closes incidents and queues "resolved" notices to everyone who
-// was paged on a message channel (never by phone call).
+// Resolve closes incidents and queues one "resolved" notice per person who
+// was paged, on the first message channel that reached them (never a phone
+// call), plus one on each team channel that was posted to.
 func (e *Engine) Resolve(ctx context.Context, ids []int64, by string) (int, error) {
 	changed := 0
 	for _, id := range ids {
@@ -111,11 +142,21 @@ func (e *Engine) queueResolveNotices(ctx context.Context, id int64) error {
 		return err
 	}
 	now := e.now()
+	cfg := e.Config()
+	told := map[string]bool{} // people and team channels already notified
 	for _, d := range via {
 		n, ok := e.Notifier(d.Channel)
 		if !ok || notify.IsCall(n) {
 			continue
 		}
+		who := "user:" + d.UserID
+		if isTeamChannel(cfg, d.Channel) {
+			who = "team:" + d.Channel
+		}
+		if told[who] {
+			continue
+		}
+		told[who] = true
 		if _, err := e.store.Enqueue(ctx, store.Notification{IncidentID: id, Kind: string(notify.KindResolved),
 			UserID: d.UserID, Channel: d.Channel, NextAttemptAt: now, CreatedAt: now}); err != nil {
 			return err
@@ -200,7 +241,7 @@ func (e *Engine) scrub(ev model.Event) model.Event {
 		}
 		return s
 	}
-	ev.Title, ev.Summary = clean(ev.Title), clean(ev.Summary)
+	ev.Title, ev.Summary = strings.Join(strings.Fields(clean(ev.Title)), " "), clean(ev.Summary)
 	if len(ev.Labels) > 0 {
 		labels := make(map[string]string, len(ev.Labels))
 		for k, v := range ev.Labels {

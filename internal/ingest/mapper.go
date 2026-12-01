@@ -114,7 +114,14 @@ func (p *mapper) Parse(body []byte, _ http.Header) (Result, error) {
 // items returns the elements to turn into events.
 func (p *mapper) items(root any) ([]any, error) {
 	if p.m.items == nil {
-		return []any{root}, nil
+		list, isList := root.([]any)
+		if !isList {
+			return []any{root}, nil
+		}
+		if len(list) > maxItems { // a top-level array is one event per element
+			return nil, fmt.Errorf("mapping items: %d events in one request, the limit is %d", len(list), maxItems)
+		}
+		return list, nil
 	}
 	// Evaluated directly (not via raw) so an empty array is zero events
 	// while a missing path is reported as a misconfiguration.
@@ -137,19 +144,23 @@ func (p *mapper) event(item, root any) (model.Event, error) {
 	m := &p.m
 	title, err := m.title.text(item, root, true)
 	if err != nil {
-		return model.Event{}, err
+		title = "" // not text: page with the placeholder title rather than drop the alert
 	}
 	ev := model.Event{
 		Integration: p.name,
 		Source:      p.source,
-		Title:       clean(title, maxTitleRunes),
+		Title:       oneLine(clean(title, maxTitleRunes)),
 		Summary:     clean(stringify(m.summary.raw(item, root)), maxSummaryRunes),
 		Severity:    m.severityOf(stringify(m.severity.raw(item, root))),
 		Action:      m.actionOf(stringify(m.status.raw(item, root))),
 		Labels:      m.labelsOf(item, root),
 		Links:       m.linksOf(item, root),
 	}
-	return finish(ev, stringify(m.dedup.raw(item, root))), nil
+	key := stringify(m.dedup.raw(item, root))
+	if key == "" && ev.Title == "" {
+		key = fingerprint(item) // different untitled alerts must not merge
+	}
+	return finish(ev, key), nil
 }
 
 // labelsOf builds labels: explicit labels first (they win), then every

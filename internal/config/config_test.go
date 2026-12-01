@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -250,5 +251,53 @@ func TestTimeWindow(t *testing.T) {
 	}
 	if (TimeWindow{From: "x", To: "y"}).Contains(at(2, 1)) {
 		t.Error("bad clock matches nothing")
+	}
+}
+
+// Config mistakes that used to pass silently and misbehave at run time.
+func TestUsabilityValidation(t *testing.T) {
+	tests := []struct{ from, to, want string }{
+		{"public_url: https://pager.example.com/", "public_url: https://example.com/pager/", "no path"},
+		{"  redact:", "  listen: \"8080\"\n  redact:", `server.listen "8080"`},
+		{"  redact:", "  ack_timeout: -1h\n  redact:", "ack_timeout cannot be negative"},
+		{`notify: [sms, "sms@2m"]}`, `notify: [sms], escalate_after: -5m}`, "escalate_after must be at least 10s"},
+		{"to: phone", "to: phon", `no user has a "phon" contact`},
+		{"interval: 10m}", "interval: 10m, severity: critcal}", `severity "critcal"`},
+		{`- policy: default`, "- {match: {severity: [crit]}, policy: default}\n  - {match: {integration: promm}, policy: default}\n  - {match: {source: grafana}, policy: default}\n  - policy: default",
+			`severity "crit" never matches`},
+		{`- policy: default`, "- {match: {integration: promm}, policy: default}\n  - policy: default", `integration "promm" is not`},
+		{`- policy: default`, "- {match: {source: grafana}, policy: default}\n  - policy: default", `source "grafana" is not`},
+		{`  - {match: {labels:`, "  - policy: default\n  - {match: {labels:", "matches everything, so the routes after it never run"},
+		{`from: "22:00", to: "08:00"`, `from: "09:00", to: "09:00"`, "window is empty"},
+	}
+	for _, tc := range tests {
+		if !strings.Contains(valid, tc.from) {
+			t.Fatalf("test setup: %q not in config", tc.from)
+		}
+		_, err := Parse([]byte(strings.Replace(valid, tc.from, tc.to, 1)), goodEnv)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("want %q, got %v", tc.want, err)
+		}
+	}
+	if _, err := Parse([]byte(valid), goodEnv); err != nil {
+		t.Fatalf("the valid config must stay valid: %v", err)
+	}
+}
+
+// Errors name the YAML section and the line in the original file, even
+// though the file is re-encoded after ${...} interpolation.
+func TestFriendlyErrorsKeepLines(t *testing.T) {
+	cfg := strings.Replace(valid, "  redact:", "  bundle_windw: 30s\n  redact:", 1)
+	line := strings.Count(cfg[:strings.Index(cfg, "bundle_windw")], "\n") + 1
+	_, err := Parse([]byte(cfg), goodEnv)
+	want := fmt.Sprintf(`line %d: unknown key "bundle_windw" in server`, line)
+	if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "config.Server") {
+		t.Fatalf("want %q, got %v", want, err)
+	}
+	cfg = strings.Replace(valid, `notify: [sms, "sms@2m"]}`, `notify: [sms], escalate_after: 60}`, 1)
+	line = strings.Count(cfg[:strings.Index(cfg, "escalate_after: 60")], "\n") + 1
+	_, err = Parse([]byte(cfg), goodEnv)
+	if want := fmt.Sprintf("line %d:", line); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("duration error should point at line %d: %v", line, err)
 	}
 }

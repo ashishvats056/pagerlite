@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
 	"pagerlite/internal/config"
@@ -17,6 +16,10 @@ const (
 	maxAttempts     = 3 // first try + 2 retries
 	sendTimeout     = 30 * time.Second
 	sendConcurrency = 8
+	// sendLease is how long claimed notifications are hidden from later
+	// ticks while their send runs. If the process dies mid-send they become
+	// due again after it (at-least-once delivery).
+	sendLease = 2*sendTimeout + 10*time.Second
 )
 
 // group is the set of due notifications for one person on one channel.
@@ -25,16 +28,16 @@ type group struct {
 	notes               []store.Notification
 }
 
-// dispatch sends every due notification. Pages for the same person and
-// channel are bundled: the first goes out at once, later ones within the
-// bundle window wait and go out together.
+// dispatch claims every due notification and sends it in the background.
+// Pages for the same person and channel are bundled: the first goes out at
+// once, later ones within the bundle window wait and go out together. A
+// person's groups go one after another, so the bundle window and hourly cap
+// see each send; people with a send still in flight wait for the next tick.
 func (e *Engine) dispatch(ctx context.Context, now time.Time) error {
 	due, err := e.store.Due(ctx, now)
 	if err != nil {
 		return err
 	}
-	// People are paged in parallel; one person's groups go one after another
-	// so the bundle window and hourly cap see each send.
 	byUser := map[string][]group{}
 	var order []string
 	for _, g := range groupNotes(due) {
@@ -43,23 +46,56 @@ func (e *Engine) dispatch(ctx context.Context, now time.Time) error {
 		}
 		byUser[g.user] = append(byUser[g.user], g)
 	}
-	sem := make(chan struct{}, sendConcurrency)
-	var wg sync.WaitGroup
 	for _, user := range order {
-		wg.Add(1)
-		sem <- struct{}{}
-		go func(groups []group) {
-			defer func() { <-sem; wg.Done() }()
-			for _, g := range groups {
-				if err := e.sendGroup(ctx, g, now); err != nil {
-					e.log.Error("send group", "user", g.user, "channel", g.channel, "err", err)
-				}
-			}
-		}(byUser[user])
+		if err := e.startSends(ctx, user, byUser[user], now); err != nil {
+			return err
+		}
 	}
-	wg.Wait()
 	return nil
 }
+
+// startSends claims a person's due notifications and sends them in a
+// goroutine, unless a send to that person is already running.
+func (e *Engine) startSends(ctx context.Context, user string, groups []group, now time.Time) error {
+	e.sendMu.Lock()
+	if e.busy[user] {
+		e.sendMu.Unlock()
+		return nil
+	}
+	e.busy[user] = true
+	e.sendMu.Unlock()
+	var ids []int64
+	for _, g := range groups {
+		ids = append(ids, noteIDs(g.notes)...)
+	}
+	if err := e.store.Defer(ctx, ids, now.Add(sendLease)); err != nil {
+		e.release(user)
+		return err
+	}
+	sendCtx := context.WithoutCancel(ctx) // finish sends already started on shutdown
+	e.sending.Add(1)
+	go func() {
+		defer e.sending.Done()
+		defer e.release(user)
+		e.sendSem <- struct{}{}
+		defer func() { <-e.sendSem }()
+		for _, g := range groups {
+			if err := e.sendGroup(sendCtx, g, e.now()); err != nil {
+				e.log.Error("send group", "user", g.user, "channel", g.channel, "err", err)
+			}
+		}
+	}()
+	return nil
+}
+
+func (e *Engine) release(user string) {
+	e.sendMu.Lock()
+	delete(e.busy, user)
+	e.sendMu.Unlock()
+}
+
+// WaitSends blocks until every background send has finished.
+func (e *Engine) WaitSends() { e.sending.Wait() }
 
 func groupNotes(due []store.Notification) []group {
 	var out []group
@@ -81,9 +117,9 @@ func (e *Engine) sendGroup(ctx context.Context, g group, now time.Time) error {
 		return err
 	}
 	ids := noteIDs(notes)
-	if wait, until, err := e.mustWait(ctx, cfg, g, now); err != nil || wait {
+	if wait, until, why, err := e.mustWait(ctx, cfg, g, now); err != nil || wait {
 		if err == nil {
-			err = e.store.Defer(ctx, ids, until)
+			err = e.store.DeferWithReason(ctx, ids, until, why)
 		}
 		return err
 	}
@@ -108,7 +144,7 @@ func (e *Engine) sendGroup(ctx context.Context, g group, now time.Time) error {
 	sendCtx, cancel := context.WithTimeout(ctx, sendTimeout)
 	sendErr := n.Send(sendCtx, notify.Recipient{UserID: user.ID, Name: user.Name, Address: addr}, msg)
 	cancel()
-	return e.recordResult(ctx, g, notes, sendErr, now)
+	return e.recordResult(ctx, g, notes, sendErr, e.now()) // retry delays count from now, not the claim
 }
 
 // stillNeeded drops alert notifications whose incident was acked or resolved
@@ -118,6 +154,7 @@ func (e *Engine) stillNeeded(ctx context.Context, g group, now time.Time) ([]sto
 		keep      []store.Notification
 		incidents []store.Incident
 		cancel    []int64
+		seen      = map[int64]bool{}
 	)
 	for _, n := range g.notes {
 		inc, err := e.store.Incident(ctx, n.IncidentID)
@@ -133,32 +170,50 @@ func (e *Engine) stillNeeded(ctx context.Context, g group, now time.Time) ([]sto
 			continue
 		}
 		keep = append(keep, n)
-		incidents = append(incidents, inc)
+		if !seen[inc.ID] { // a bundle lists each incident once
+			seen[inc.ID] = true
+			incidents = append(incidents, inc)
+		}
 	}
 	return keep, incidents, e.store.Cancel(ctx, cancel, now)
 }
 
 // mustWait applies bundling and the per-person hourly cap. Pages are delayed,
-// never dropped.
-func (e *Engine) mustWait(ctx context.Context, cfg *config.Config, g group, now time.Time) (bool, time.Time, error) {
+// never dropped. Only alert pages open the bundle window and count towards
+// the cap, and the first page of a new incident is never held by the cap.
+func (e *Engine) mustWait(ctx context.Context, cfg *config.Config, g group, now time.Time) (bool, time.Time, string, error) {
 	if window := cfg.Server.Bundle(); window > 0 {
-		last, ok, err := e.store.LastSend(ctx, g.user, g.channel)
+		last, ok, err := e.store.LastSend(ctx, g.user, g.channel, string(notify.KindAlert))
 		if err != nil {
-			return false, now, err
+			return false, now, "", err
 		}
 		if ok && now.Before(last.Add(window)) {
-			return true, last.Add(window), nil
+			return true, last.Add(window), "", nil
 		}
 	}
-	sent, err := e.store.SendsSince(ctx, g.user, now.Add(-time.Hour))
+	if g.kind != string(notify.KindAlert) || hasFirstPage(g.notes) {
+		return false, now, "", nil
+	}
+	sent, err := e.store.SendsSince(ctx, g.user, string(notify.KindAlert), now.Add(-time.Hour))
 	if err != nil {
-		return false, now, err
+		return false, now, "", err
 	}
 	if sent >= cfg.Server.MaxPerUserPerHour {
 		e.log.Warn("hourly notification cap reached, delaying pages", "user", g.user)
-		return true, now.Add(time.Minute), nil
+		return true, now.Add(time.Minute), "delayed: hourly notification cap reached", nil
 	}
-	return false, now, nil
+	return false, now, "", nil
+}
+
+// hasFirstPage reports whether any notification is an incident's very first
+// page to this person (first step, first level, first pass).
+func hasFirstPage(notes []store.Notification) bool {
+	for _, n := range notes {
+		if n.Step == 0 && n.Level == 0 && n.Loop == 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *Engine) buildMessage(ctx context.Context, cfg *config.Config, g group, notes []store.Notification,

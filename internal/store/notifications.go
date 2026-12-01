@@ -104,7 +104,8 @@ func (s *Store) RecordSend(ctx context.Context, userID, channel, kind string, ok
 
 // MarkSent closes notifications delivered by send sendID.
 func (s *Store) MarkSent(ctx context.Context, ids []int64, sendID int64, now time.Time) error {
-	return s.updateNotes(ctx, ids, `status = ?, send_id = ?, attempts = attempts + 1, finished_at = ?`,
+	return s.updateNotes(ctx, ids, `status = ?, send_id = ?, attempts = attempts + 1, finished_at = ?,
+		last_error = CASE WHEN last_error LIKE 'delayed:%' THEN '' ELSE last_error END`,
 		NoteSent, sendID, ms(now))
 }
 
@@ -130,6 +131,15 @@ func (s *Store) Defer(ctx context.Context, ids []int64, until time.Time) error {
 	return s.updateNotes(ctx, ids, `next_attempt_at = ?`, ms(until))
 }
 
+// DeferWithReason is Defer, recording why (shown by the API) when reason is
+// not empty. Reasons start with "delayed:" and are cleared once sent.
+func (s *Store) DeferWithReason(ctx context.Context, ids []int64, until time.Time, reason string) error {
+	if reason == "" {
+		return s.Defer(ctx, ids, until)
+	}
+	return s.updateNotes(ctx, ids, `next_attempt_at = ?, last_error = ?`, ms(until), reason)
+}
+
 func (s *Store) updateNotes(ctx context.Context, ids []int64, set string, args ...any) error {
 	if len(ids) == 0 {
 		return nil
@@ -143,22 +153,24 @@ func (s *Store) updateNotes(ctx context.Context, ids []int64, set string, args .
 	return err
 }
 
-// LastSend returns the time of the last successful send to a person on a channel.
-func (s *Store) LastSend(ctx context.Context, userID, channel string) (time.Time, bool, error) {
+// LastSend returns the time of the last successful send of a kind to a
+// person on a channel.
+func (s *Store) LastSend(ctx context.Context, userID, channel, kind string) (time.Time, bool, error) {
 	var v sql.NullInt64
 	err := s.db.QueryRowContext(ctx, `SELECT MAX(sent_at) FROM sends
-		WHERE user_id = ? AND channel = ? AND ok = 1`, userID, channel).Scan(&v)
+		WHERE user_id = ? AND channel = ? AND kind = ? AND ok = 1`, userID, channel, kind).Scan(&v)
 	if err != nil || !v.Valid {
 		return time.Time{}, false, err
 	}
 	return fromMS(v.Int64), true, nil
 }
 
-// SendsSince counts successful sends to a person since a time (rate cap).
-func (s *Store) SendsSince(ctx context.Context, userID string, since time.Time) (int, error) {
+// SendsSince counts successful sends of a kind to a person since a time
+// (rate cap).
+func (s *Store) SendsSince(ctx context.Context, userID, kind string, since time.Time) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sends
-		WHERE user_id = ? AND ok = 1 AND sent_at >= ?`, userID, ms(since)).Scan(&n)
+		WHERE user_id = ? AND kind = ? AND ok = 1 AND sent_at >= ?`, userID, kind, ms(since)).Scan(&n)
 	return n, err
 }
 
@@ -187,8 +199,9 @@ type Delivery struct{ UserID, Channel string }
 
 // AlertedVia lists who was successfully paged for an incident, and how.
 func (s *Store) AlertedVia(ctx context.Context, incidentID int64) ([]Delivery, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT user_id, channel FROM notifications
-		WHERE incident_id = ? AND kind = 'alert' AND status = ?`, incidentID, NoteSent)
+	rows, err := s.db.QueryContext(ctx, `SELECT user_id, channel FROM notifications
+		WHERE incident_id = ? AND kind = 'alert' AND status = ?
+		GROUP BY user_id, channel ORDER BY MIN(id)`, incidentID, NoteSent)
 	if err != nil {
 		return nil, err
 	}

@@ -189,7 +189,6 @@ func TestParseErrors(t *testing.T) {
 		{"empty body", ``, "not valid JSON", nil},
 		{"trailing data", `{"t":"x"} {"t":"y"}`, "data after the JSON value", nil},
 		{"scalar body", `"secret-value"`, "JSON object or array", nil},
-		{"title is object", `{"t":{"secret":"value"}}`, "title: value is an object", nil},
 		{"too many items", `{"a":[` + strings.Join(items, ",") + `]}`, "limit is 500", map[string]any{"items": "a"}},
 		{"items not array", `{"a":{"secret":1}}`, "not an array", map[string]any{"items": "a"}},
 		{"items missing", `{"b":[]}`, "path not found", map[string]any{"items": "a"}},
@@ -274,5 +273,23 @@ func TestStringifyAndHelpers(t *testing.T) {
 	var e *expr
 	if s, err := e.text(nil, nil, true); s != "" || err != nil {
 		t.Errorf("nil expr = %q %v", s, err)
+	}
+}
+
+// Odd payload shapes still page: a top-level array is several alerts, a
+// non-text title gets the placeholder, and untitled alerts do not merge.
+func TestOddShapesStillPage(t *testing.T) {
+	res, err := parseMapped(t, map[string]any{"title": "title"}, `[{"title":"a1"},{"title":"a2\nsecond line"}]`)
+	if err != nil || len(res) != 2 || res[0].Title != "a1" || res[1].Title != "a2 second line" {
+		t.Fatalf("top-level array: %+v %v", res, err)
+	}
+	res, err = parseMapped(t, map[string]any{"title": "title"}, `{"title":{"a":1}}`)
+	if err != nil || len(res) != 1 || !strings.Contains(res[0].Title, "no title in payload") {
+		t.Fatalf("object title should page with a placeholder: %+v %v", res, err)
+	}
+	a, _ := parseMapped(t, map[string]any{"title": "title"}, `{"msg":"disk full"}`)
+	b, _ := parseMapped(t, map[string]any{"title": "title"}, `{"msg":"cpu hot"}`)
+	if a[0].DedupKey == b[0].DedupKey {
+		t.Fatal("two different untitled alerts must not share a dedup key")
 	}
 }

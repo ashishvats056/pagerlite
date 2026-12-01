@@ -27,7 +27,9 @@ func (s *Server) apiRoutes(mux *http.ServeMux) {
 // auth requires Authorization: Bearer <one of server.api_tokens>.
 func (s *Server) auth(next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		scheme, token, ok := strings.Cut(r.Header.Get("Authorization"), " ")
+		ok = ok && strings.EqualFold(scheme, "Bearer") // the scheme is case-insensitive (RFC 9110)
+		token = strings.TrimSpace(token)
 		if !ok || !tokenOK(token, s.eng.Config().Server.APITokens) {
 			if !s.authFails.allow(s.clientIP(r)) {
 				writeErr(w, http.StatusTooManyRequests, "too many failed attempts")
@@ -209,7 +211,11 @@ func (s *Server) testNotify(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	if err := SendTest(ctx, s.eng, body.User, body.Channel); err != nil {
-		writeErr(w, http.StatusBadGateway, err.Error())
+		status := http.StatusBadGateway // the provider refused it
+		if errors.Is(err, ErrTestInput) {
+			status = http.StatusBadRequest
+		}
+		writeErr(w, status, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"result": "sent"})

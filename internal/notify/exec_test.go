@@ -35,10 +35,11 @@ func TestExecFactoryErrors(t *testing.T) {
 		{"command: [page.sh]", "must be an absolute path"},
 		{"command: ['" + plain + "']", "is not an executable file"},
 		{"command: ['" + filepath.Dir(exe) + "']", "is not an executable file"},
-		{"command: ['" + exe + "']\ntimeout: -1s", "timeout cannot be negative"},
+		{"command: ['" + exe + "']\ntimeout: -1s", "timeout must be between"},
+		{"command: ['" + exe + "']\ntimeout: 5m", "timeout must be between"},
 		{"command: ['" + exe + "']\nenv: {'A-B': x}", "not a valid variable name"},
 		{"command: ['" + exe + "']\nenv: {PAGER_TO: x}", "PAGER_ is reserved"},
-		{"command: ['" + exe + "']\nshell: true", "field shell not found"},
+		{"command: ['" + exe + "']\nshell: true", "unknown key \"shell\""},
 	}
 	for _, tc := range tests {
 		wantBuildErr(t, "exec", tc.settings, tc.want)

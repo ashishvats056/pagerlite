@@ -32,6 +32,7 @@ var ackTmpl = template.Must(template.New("ack").Parse(`<!doctype html>
  <div class="sev {{.Severity}}">{{.Severity}} · {{.Status}}</div>
  <strong>{{.Title}}</strong>
  {{if .Summary}}<div class="muted">{{.Summary}}</div>{{end}}
+ {{range .Links}}<div class="muted"><a href="{{.}}" rel="noopener noreferrer">{{.}}</a></div>{{end}}
  <div class="muted">#{{.ID}} · opened {{.CreatedAt.Format "02 Jan 15:04 MST"}}{{if .AckedBy}} · acked by {{.AckedBy}}{{end}}</div>
 </div>{{end}}
 {{if .Token}}<form method="post" action="/a/{{.Token}}">
@@ -59,7 +60,11 @@ func (s *Server) ackPage(w http.ResponseWriter, r *http.Request) {
 		s.renderAck(w, http.StatusNotFound, ackView{Message: tokenErrMsg(err), Error: true})
 		return
 	}
-	s.renderAck(w, http.StatusOK, ackView{Incidents: view.Incidents, Token: token, CanAck: canAck(view.Incidents)})
+	v := ackView{Incidents: view.Incidents, Token: token, CanAck: canAck(view.Incidents)}
+	if !v.CanAck {
+		v.Message = "Already acknowledged. Resolve it here once it is fixed."
+	}
+	s.renderAck(w, http.StatusOK, v)
 }
 
 func (s *Server) ackSubmit(w http.ResponseWriter, r *http.Request) {
@@ -84,6 +89,9 @@ func (s *Server) ackSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	if changed == 0 {
 		msg = "Nothing to change: someone already handled this."
+		if action == "ack" {
+			msg = "Already acknowledged. Paging has stopped. Use the button below once it is fixed."
+		}
 	}
 	view := ackView{Message: msg}
 	if next != "" {

@@ -26,7 +26,7 @@ func TestHTTPFactoryErrors(t *testing.T) {
 		{"url: https://api.example.com/x\nheaders: {host: evil.example}", "cannot be set"},
 		{"url: https://api.example.com/x\nheaders: {X-A: '{{.Nope}}'}", "headers.X-A"},
 		{"url: https://api.example.com/x\nbody: '{{json}}'", "body"},
-		{"url: https://api.example.com/x\nurl_template: x", "field url_template not found"},
+		{"url: https://api.example.com/x\nurl_template: x", "unknown key \"url_template\""},
 	}
 	for _, tc := range tests {
 		wantBuildErr(t, "http", tc.settings, tc.want)

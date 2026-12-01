@@ -33,7 +33,7 @@ func TestWhatsAppCloudFactoryErrors(t *testing.T) {
 		{waBaseYAML + "body_params: [headline, title]", "body_params[1]"},
 		{waBaseYAML + "resolved_body_params: [nope]", "resolved_body_params[0]"},
 		{waBaseYAML + "api_base: http://graph.example", "api_base must use https"},
-		{waBaseYAML + "verifytoken: x", "field verifytoken not found"},
+		{waBaseYAML + "verifytoken: x", "unknown key \"verifytoken\""},
 	}
 	for _, tc := range tests {
 		wantBuildErr(t, "whatsapp_cloud", tc.settings, tc.want)

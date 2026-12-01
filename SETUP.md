@@ -244,7 +244,7 @@ only allow OAuth (e.g. Microsoft 365 with basic auth off) need an SMTP relay.
 Keys (* required): `url`* (https; its host cannot be changed by alert data), `method`
 (POST; GET/POST/PUT/PATCH), `headers`, `body` (Go template; default is the JSON document
 the `exec` channel gets on stdin), `content_type` (application/json), `success_status`
-(any 2xx), `timeout` (10s), `allow_private_network` (false; set true only for a
+(any 2xx), `timeout` (10s, at most 25s), `allow_private_network` (false; set true only for a
 self-hosted target on your own network).
 Template fields: `.To .Name .UserID .Headline .Text .Summary .Severity .AckURL .Count
 .Kind .Note`; functions `json` (quote + escape), `urlquery`, `oneline`.
@@ -256,7 +256,7 @@ e.g. Telegram: `url: https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessa
 
 ### A local command (`exec`)
 Keys (* required): `command`* (argv list, absolute path to an executable first),
-`timeout` (30s), `env` (extra static variables; names starting `PAGER_` are reserved).
+`timeout` (25s, the maximum), `env` (extra static variables; names starting `PAGER_` are reserved).
 It runs without a shell and with a minimal environment. The command receives
 `PAGER_KIND PAGER_TO PAGER_NAME PAGER_USER_ID PAGER_HEADLINE PAGER_TEXT PAGER_SEVERITY
 PAGER_ACK_URL PAGER_COUNT PAGER_NOTE` and the same data as JSON on stdin; exit 0 = sent.
@@ -355,7 +355,8 @@ Check: the first ping returns `{"ok":true,...}`.
 2. On-call person: confirm the message arrives, do **not** ack; confirm the call arrives
    at the configured delay; press 1.
 3. Confirm `/api/incidents/<id>` shows `acknowledged` and no further pages are sent.
-4. Resolve with `"action":"resolve"` and the same `dedup_key`; confirm the resolved notice.
+4. Resolve with `"action":"resolve"` and the same `dedup_key`; confirm the resolved notice
+   (one per person).
 5. Stop the service for 5 minutes; confirm the watchdog alert reaches someone. Start it again.
 
 Done when all five pass. Record the drill date; repeat it quarterly and after config changes.
@@ -365,7 +366,10 @@ Done when all five pass. Record the drill date; repeat it quarterly and after co
 ## Maintenance
 
 - Edit `pager.yaml`, run `pagerlite check`, then `systemctl reload pagerlite` (SIGHUP).
-  A broken file is rejected and the old config keeps running.
+  A broken file is rejected and the old config keeps running. `listen`, `data_dir` and
+  `tick_interval` need `systemctl restart pagerlite` (the log says so after a reload).
+- Changed a secret in `.env`? Restart: systemd reads `EnvironmentFile` only at start, so a
+  reload keeps the old value.
 - Rotate a token: add the new one to the `tokens` list, update the tool, remove the old one.
 - Upgrade: replace the binary, `systemctl restart pagerlite`. Data is one SQLite file in
   `data_dir`; back it up with `sqlite3 data/pagerlite.db ".backup backup.db"` if you need history.

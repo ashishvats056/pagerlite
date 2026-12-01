@@ -55,9 +55,21 @@ func scanIncident(r scanner) (Incident, error) {
 	return inc, nil
 }
 
+// SupersededBy is the resolved_by value of an incident replaced by a new
+// one when its alert fired again (see TriggerOrReplace).
+const SupersededBy = "pagerlite:refired"
+
 // Trigger opens an incident for the event, or bumps the event count of the
 // open incident with the same integration and dedup key.
 func (s *Store) Trigger(ctx context.Context, ev model.Event, policy string, now time.Time) (Incident, bool, error) {
+	return s.TriggerOrReplace(ctx, ev, policy, now, nil)
+}
+
+// TriggerOrReplace is Trigger, except that when replace reports true for
+// the open incident with the same key, that incident is closed (resolved by
+// SupersededBy) and a new one opens, so the alert pages from the start.
+func (s *Store) TriggerOrReplace(ctx context.Context, ev model.Event, policy string, now time.Time,
+	replace func(Incident) bool) (Incident, bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Incident{}, false, err
@@ -68,13 +80,19 @@ func (s *Store) Trigger(ctx context.Context, ev model.Event, policy string, now 
 		WHERE integration = ? AND dedup_key = ? AND status != 'resolved'`, ev.Integration, ev.DedupKey)
 	existing, err := scanIncident(row)
 	switch {
-	case err == nil:
+	case err == nil && (replace == nil || !replace(existing)):
 		if _, err := tx.ExecContext(ctx, `UPDATE incidents SET event_count = event_count + 1,
 			updated_at = ? WHERE id = ?`, ms(now), existing.ID); err != nil {
 			return Incident{}, false, err
 		}
 		existing.EventCount++
 		return existing, false, tx.Commit()
+	case err == nil:
+		if _, err := tx.ExecContext(ctx, `UPDATE incidents SET status = ?, resolved_by = ?,
+			resolved_at = ?, updated_at = ? WHERE id = ?`,
+			model.StatusResolved, SupersededBy, ms(now), ms(now), existing.ID); err != nil {
+			return Incident{}, false, err
+		}
 	case !errors.Is(err, ErrNotFound):
 		return Incident{}, false, err
 	}
@@ -98,6 +116,18 @@ func (s *Store) Trigger(ctx context.Context, ev model.Event, policy string, now 
 	}
 	inc, err := s.Incident(ctx, id)
 	return inc, true, err
+}
+
+// LatestCreated returns when the newest incident (open or not) for an
+// integration and dedup key was opened.
+func (s *Store) LatestCreated(ctx context.Context, integration, key string) (time.Time, bool, error) {
+	var created sql.NullInt64
+	err := s.db.QueryRowContext(ctx, `SELECT MAX(created_at) FROM incidents
+		WHERE integration = ? AND dedup_key = ?`, integration, key).Scan(&created)
+	if err != nil || !created.Valid {
+		return time.Time{}, false, err
+	}
+	return fromMS(created.Int64), true, nil
 }
 
 // OpenByKey returns the open incident for an integration and dedup key.

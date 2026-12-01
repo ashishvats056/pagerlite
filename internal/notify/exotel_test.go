@@ -26,7 +26,7 @@ func TestExotelFactoryErrors(t *testing.T) {
 		{"exotel_sms", exotelAuthYAML + "from: X\nsubdomain: evil.com/x", "subdomain must be a host name"},
 		{"exotel_sms", exotelAuthYAML + "from: X\napi_base: http://evil.example", "api_base must use https"},
 		{"exotel_sms", exotelAuthYAML + "from: X\nbody_template: '{{'", "body_template"},
-		{"exotel_sms", exotelAuthYAML + "from: X\ndlt_entity: 1", "field dlt_entity not found"},
+		{"exotel_sms", exotelAuthYAML + "from: X\ndlt_entity: 1", "unknown key \"dlt_entity\""},
 		{"exotel_call", exotelAuthYAML + "flow_url: http://my.exotel.com/a/exoml/start_voice/1", "caller_id is required"},
 		{"exotel_call", exotelAuthYAML + "caller_id: '0801'", "flow_url is required"},
 		{"exotel_call", exotelAuthYAML + "caller_id: '0801'\nflow_url: not a url", "flow_url must look like"},

@@ -24,14 +24,17 @@ func TestReplyWithTokenAfterAck(t *testing.T) {
 	if n, err := h.e.ReplyWithToken(ctx, "sms", tok, "+911111111111", "ack"); err != nil || n != 1 {
 		t.Fatalf("ack: %d %v", n, err)
 	}
+	if n, err := h.e.ReplyWithToken(ctx, "sms", tok, "+91 11111 11111", "resolve"); err != nil || n != 1 {
+		t.Fatalf("resolve by the same person after ack: %d %v", n, err)
+	}
 	if _, err := h.e.ReplyWithToken(ctx, "sms", tok, "+912222222222", "resolve"); !errors.Is(err, ErrTokenInvalid) {
 		t.Fatalf("someone else must not reuse a spent token: %v", err)
 	}
 	if _, err := h.e.ReplyWithToken(ctx, "sms", tok, "", "resolve"); !errors.Is(err, ErrTokenInvalid) {
 		t.Fatalf("a spent token without a verified sender must fail: %v", err)
 	}
-	if n, err := h.e.ReplyWithToken(ctx, "sms", tok, "+91 11111 11111", "resolve"); err != nil || n != 1 {
-		t.Fatalf("resolve by the same person after ack: %d %v", n, err)
+	if n, err := h.e.ReplyWithToken(ctx, "sms", tok, "+911111111111", "resolve"); err != nil || n != 0 {
+		t.Fatalf("the owner repeating resolve on a spent token is a harmless no-op: %d %v", n, err)
 	}
 	h.now = h.now.Add(100 * time.Hour)
 	if _, err := h.e.ReplyWithToken(ctx, "sms", tok, "+911111111111", "resolve"); !errors.Is(err, ErrTokenInvalid) {

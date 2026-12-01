@@ -27,7 +27,7 @@ func TestEmailFactoryErrors(t *testing.T) {
 		{"host: smtp.example.com\nfrom: a@example.com\nstarttls: false\nport: 25", "requires port 465"},
 		{"host: smtp.example.com\nfrom: a@example.com\nport: 70000", "port must be 1-65535"},
 		{"host: smtp.example.com\nfrom: a@example.com\nusername: u", "username and password must be set together"},
-		{"host: smtp.example.com\nfrom: a@example.com\ntls: true", "field tls not found"},
+		{"host: smtp.example.com\nfrom: a@example.com\ntls: true", "unknown key \"tls\""},
 	}
 	for _, tc := range tests {
 		wantBuildErr(t, "email", tc.settings, tc.want)

@@ -9,8 +9,10 @@ server:
   api_tokens: ["${PAGER_API_TOKEN}"]      # for /api; generate with `pagerlite token`
   watchdog_url: "${PAGER_WATCHDOG_URL}"   # e.g. a healthchecks.io ping URL; alerts you if the pager dies
   bundle_window: 30s                       # merge pages to one person within this window ("0s" = off)
-  max_notifications_per_user_per_hour: 60  # over the cap pages wait (bundled), never dropped
+  max_notifications_per_user_per_hour: 60  # alert pages only; over the cap, follow-up pages wait
+  #                                        # (bundled), never dropped; a new incident's first page always goes
   ack_link_ttl: 72h
+  ack_timeout: 4h                          # an acked alert that is still firing after this pages again ("0s" = never)
   retention_days: 30                       # resolved incidents are deleted after this
   redact: []                               # extra regexes scrubbed from alert text (card numbers always are)
   # client_ip_header: X-Forwarded-For      # behind a reverse proxy: its LAST value is used (the one

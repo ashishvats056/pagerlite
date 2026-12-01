@@ -176,8 +176,20 @@ func TestHealthAndHooks(t *testing.T) {
 	if code, _ := e.do("GET", "/hooks/backup/bad-token-xxxxxxxxxxxxxxxxxx", "", nil); code != 404 {
 		t.Fatalf("heartbeat bad token: %d", code)
 	}
-	if code, _ := e.do("GET", "/hooks/app/"+hookToken, "", nil); code != 404 {
-		t.Fatalf("GET on an integration is not a ping: %d", code)
+	// Pasting a webhook URL into a browser says it works and to use POST.
+	if code, body := e.do("GET", "/hooks/app/"+hookToken, "", nil); code != 405 || !strings.Contains(body, "POST") {
+		t.Fatalf("GET on an integration: %d %s", code, body)
+	}
+	if code, _ := e.do("GET", "/hooks/app/bad-token-xxxxxxxxxxxxxxxxxxxxx", "", nil); code != 404 {
+		t.Fatalf("GET with a wrong token stays 404: %d", code)
+	}
+	// The auth scheme is case-insensitive.
+	if code, _ := e.do("GET", "/api/incidents", "", map[string]string{"Authorization": "bearer " + apiToken}); code != 200 {
+		t.Fatalf("lower-case bearer: %d", code)
+	}
+	if code, _ := e.do("POST", "/api/test", `{"user":"nobody","channel":"sms"}`,
+		map[string]string{"Authorization": "Bearer " + apiToken}); code != 400 {
+		t.Fatalf("unknown user in /api/test is a client error: %d", code)
 	}
 }
 
@@ -198,6 +210,7 @@ func TestAckPageFlow(t *testing.T) {
 	if err := e.eng.Tick(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	e.eng.WaitSends()
 	tok := e.sms.last().AckToken
 	code, page := e.do("GET", "/a/"+tok, "", nil)
 	if code != 200 || !strings.Contains(page, "Acknowledge") || strings.Contains(page, "<script>x") {
@@ -214,8 +227,20 @@ func TestAckPageFlow(t *testing.T) {
 	if code != 200 || !strings.Contains(page, "Acknowledged") || !strings.Contains(page, "Resolve") {
 		t.Fatalf("ack: %d\n%s", code, page)
 	}
-	if code, _ := e.do("POST", "/a/"+tok, "action=ack", form); code != 404 {
-		t.Fatalf("reused token: %d", code)
+	// A double tap or a later visit to the same link: no error, and the
+	// link still resolves. Resolve spends it.
+	if code, page := e.do("POST", "/a/"+tok, "action=ack", form); code != 200 || !strings.Contains(page, "Already acknowledged") {
+		t.Fatalf("second ack: %d\n%s", code, page)
+	}
+	if code, page := e.do("GET", "/a/"+tok, "", nil); code != 200 || strings.Contains(page, `value="ack"`) ||
+		!strings.Contains(page, `value="resolve"`) {
+		t.Fatalf("after ack the link offers only Resolve: %d\n%s", code, page)
+	}
+	if code, page := e.do("POST", "/a/"+tok, "action=resolve", form); code != 200 || !strings.Contains(page, "Resolved") {
+		t.Fatalf("resolve from the original link: %d\n%s", code, page)
+	}
+	if code, _ := e.do("POST", "/a/"+tok, "action=resolve", form); code != 404 {
+		t.Fatalf("a spent link: %d", code)
 	}
 	if code, _ := e.do("GET", "/a/not-a-real-token-xxxxxxxxxxxxxx", "", nil); code != 404 {
 		t.Fatalf("unknown token: %d", code)
@@ -226,6 +251,7 @@ func TestCallbacks(t *testing.T) {
 	e := setup(t)
 	e.do("POST", "/hooks/app/"+hookToken, alert, nil)
 	e.eng.Tick(context.Background())
+	e.eng.WaitSends()
 	e.sms.reply = notify.Reply{Action: "ack", Token: e.sms.last().AckToken}
 	if code, _ := e.do("POST", "/cb/sms/x", "", nil); code != 200 || e.sms.result != "Acknowledged. Goodbye." {
 		t.Fatalf("callback ack: %d %q", code, e.sms.result)
@@ -266,6 +292,7 @@ func TestAPI(t *testing.T) {
 	}
 	e.do("POST", "/hooks/app/"+hookToken, alert, nil)
 	e.eng.Tick(context.Background())
+	e.eng.WaitSends()
 
 	code, body := e.api("GET", "/api/incidents", "")
 	var list struct {

@@ -6,8 +6,9 @@
 //	Run loop: every tick (or kick) ────────────────────────────────┘
 //	   escalate: for each triggered incident, plan due notify steps
 //	             per on-call person; move to the next level after escalate_after
-//	   dispatch: send due notifications, bundled per person+channel,
-//	             retry 10s/30s, then mark failed (next step falls through)
+//	   dispatch: claim due notifications and send them in the background,
+//	             bundled per person+channel, retry 10s/30s, then mark
+//	             failed (next step falls through)
 //	   heartbeats, watchdog ping, retention purge
 package engine
 
@@ -26,7 +27,7 @@ import (
 )
 
 // defaultRedact removes card-number-like digit runs from alert text.
-var defaultRedact = []string{`\b(?:\d[ -]?){13,19}\b`}
+var defaultRedact = []string{`\b\d(?:[ -]?\d){12,18}\b`}
 
 // Engine owns the running state. Config and channels can be swapped by Reload.
 type Engine struct {
@@ -42,9 +43,20 @@ type Engine struct {
 
 	kick        chan struct{}
 	retryDelays []time.Duration
-	started     time.Time // heartbeats get a grace period after a restart
-	lastPurge   time.Time
-	lastWatch   time.Time
+
+	// Sends run in the background so a slow provider never holds up
+	// escalation or other people's pages. busy holds the people with a send
+	// in flight; their pages wait for the next tick.
+	sendMu  sync.Mutex
+	busy    map[string]bool
+	sendSem chan struct{}
+	sending sync.WaitGroup
+
+	warnedMu  sync.Mutex
+	warned    map[string]bool // warnOnce keys
+	started   time.Time       // heartbeats get a grace period after a restart
+	lastPurge time.Time
+	lastWatch time.Time
 }
 
 // Options holds optional dependencies, mainly for tests.
@@ -61,6 +73,8 @@ func New(cfg *config.Config, notifiers map[string]notify.Notifier, st *store.Sto
 		http:        opt.Client,
 		now:         opt.Now,
 		kick:        make(chan struct{}, 1),
+		busy:        map[string]bool{},
+		sendSem:     make(chan struct{}, sendConcurrency),
 		retryDelays: []time.Duration{10 * time.Second, 30 * time.Second},
 	}
 	if e.now == nil {
@@ -124,10 +138,26 @@ func (e *Engine) Kick() {
 	}
 }
 
-// Run ticks until ctx is cancelled.
+// warnOnce logs a warning the first time a key is seen, so a condition that
+// holds on every tick does not flood the log.
+func (e *Engine) warnOnce(key, msg string, args ...any) {
+	e.warnedMu.Lock()
+	defer e.warnedMu.Unlock()
+	if e.warned == nil {
+		e.warned = map[string]bool{}
+	}
+	if e.warned[key] {
+		return
+	}
+	e.warned[key] = true
+	e.log.Warn(msg, args...)
+}
+
+// Run ticks until ctx is cancelled, then waits for sends in flight.
 func (e *Engine) Run(ctx context.Context) {
 	t := time.NewTicker(e.Config().Server.TickInterval.Duration)
 	defer t.Stop()
+	defer e.WaitSends()
 	for {
 		if err := e.Tick(ctx); err != nil && ctx.Err() == nil {
 			e.log.Error("tick failed", "err", err)

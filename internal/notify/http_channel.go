@@ -106,6 +106,9 @@ func (s *httpSettings) applyDefaults() error {
 	if s.Timeout.Duration == 0 {
 		s.Timeout.Duration = 10 * time.Second
 	}
+	if s.Timeout.Duration > MaxSendTime {
+		return fmt.Errorf("timeout cannot be longer than %s", MaxSendTime)
+	}
 	if s.Timeout.Duration < 0 {
 		return errors.New("timeout cannot be negative")
 	}

@@ -11,7 +11,7 @@ import (
 func TestSlackFactoryErrors(t *testing.T) {
 	wantBuildErr(t, "slack", "mention: '<!here>'", "webhook_url is required")
 	wantBuildErr(t, "slack", "webhook_url: http://hooks.slack.com/services/SECRET", "webhook_url must use https")
-	wantBuildErr(t, "slack", "webhook_url: https://hooks.slack.com/x\nchannel: '#ops'", "field channel not found")
+	wantBuildErr(t, "slack", "webhook_url: https://hooks.slack.com/x\nchannel: '#ops'", "unknown key \"channel\"")
 }
 
 func TestSlackSend(t *testing.T) {
