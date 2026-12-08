@@ -13,7 +13,8 @@ Prepare the release of pagerlite v$ARGUMENTS by following RELEASING.md exactly.
 2. Patch releases only: confirm every commit since the previous X.Y tag is a fix
    (`git log vX.Y.(Z-1)..HEAD`). No config key changes, and no new entry in
    `internal/store/migrate.go` `migrations`. Stop and tell the maintainer if one is there.
-3. Run `make lint test release-test`. Everything must pass.
+3. Run `make lint test release-test drill`. Everything must pass. The drill takes about
+   four minutes; run it in the background and wait for it.
 4. Run `git fetch --tags origin`, then `sh scripts/release-meta.sh v$ARGUMENTS`, and show the
    maintainer which image tags will move (`X.Y`, `X`, `latest`), and whether it becomes
    the latest GitHub release.

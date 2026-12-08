@@ -71,7 +71,9 @@ candidate moves nothing and is marked "pre-release" on GitHub.
 Run `/release` in Claude Code, or follow these steps. Pushing tags and branches is
 outward-facing: an agent asks the maintainer before each push.
 
-1. `git switch master && git pull`, then `make lint test release-test`.
+1. `git switch master && git pull`, then `make lint test release-test drill`. The drill
+   (about four minutes) runs the built binary against mock Twilio and WhatsApp Cloud; see
+   [README.md](README.md#live-drill).
 2. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` (keep a new
    empty `## [Unreleased]` above it). Fill in **Upgrade notes**: config changes, schema
    migrations, behaviour changes. Commit: `chore: release vX.Y.Z`.
@@ -91,7 +93,7 @@ outward-facing: an agent asks the maintainer before each push.
 git switch release-0.1
 git cherry-pick -x <sha-from-master>
 # CHANGELOG.md on this branch: add "## [0.1.4] - date" with the fix
-make lint test release-test
+make lint test release-test drill
 git commit -am "chore: release v0.1.4"
 git tag -a v0.1.4 -m "pagerlite v0.1.4" && git push origin release-0.1 v0.1.4
 ```

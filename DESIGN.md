@@ -55,6 +55,7 @@ monitoring tool ──POST /hooks/{integration}/{token}──► ingest parser (
 | `internal/notify` | `Notifier`/`Inbound` interfaces, message text, one file per channel type |
 | `internal/store` | SQLite: incidents, notifications, sends, ack_tokens, heartbeats |
 | `internal/server` | HTTP routes, API auth, rate limits, ack page, provider callbacks |
+| `internal/drill` | test files only: the live drill (`make drill`), the built binary as a separate process against mock Twilio and WhatsApp Cloud, on real timers |
 
 ## Lifecycle
 

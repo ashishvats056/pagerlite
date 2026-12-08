@@ -23,6 +23,17 @@ jobs:
       - run: make cover
       - run: make release-test
 
+  # The live drill: the built binary against mock Twilio and WhatsApp Cloud,
+  # waiting on real timers (about four minutes).
+  drill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make drill
+
   docker:
     runs-on: ubuntu-latest
     steps:

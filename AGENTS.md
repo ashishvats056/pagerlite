@@ -40,12 +40,14 @@ internal/notify/      Notifier/Inbound interfaces (notify.go), message text (tex
 internal/store/       SQLite schema and queries (all parameterised); schema versions and
                       migrations with automatic backup (migrate.go)
 internal/server/      HTTP: /hooks, /a (ack page), /cb (provider callbacks), /api, rate limits
+internal/drill/       live drill (test files only): the built binary against mock Twilio and
+                      WhatsApp Cloud, signed and forged callbacks, log checks; `make drill`
 pager.example.yaml    fully commented config; must always pass `pagerlite check`
 .env.example          every secret the example config references
 CHANGELOG.md          every release; its sections become the release notes
 RELEASING.md          versions, branches, supported lines, how to cut a release
 scripts/              release-meta.sh (what a tag publishes), release-notes.sh, their tests
-.github/workflows/    ci.yml (tests, Docker build), release.yml (tag → GitHub release + GHCR image)
+.github/workflows/    ci.yml (tests, live drill, Docker build), release.yml (tag → GitHub release + GHCR image)
 ```
 
 Request flow: `server/hooks.go` → `ingest` parser → `engine.Handle` (redact → route →
@@ -57,6 +59,7 @@ Request flow: `server/hooks.go` → `ingest` parser → `engine.Handle` (redact 
 ```bash
 make build      # bin/pagerlite (static, CGO off)
 make test       # go test -race ./...
+make drill      # live drill: bin/pagerlite vs mock Twilio + WhatsApp (~4 min; make test skips it)
 make cover      # coverage summary
 make lint       # go vet + gofmt check
 make release-test  # tests for the release scripts
@@ -68,7 +71,9 @@ The CLI: `pagerlite serve`, `pagerlite check`, `pagerlite test`, `pagerlite onca
 `pagerlite token`, `pagerlite version`; `-config` defaults to `$PAGERLITE_CONFIG`, then
 `pager.yaml`.
 
-Every change must leave `make lint test` green.
+Every change must leave `make lint test` green. A change to how pages are sent, retried,
+escalated, acknowledged or logged (`engine`, `notify`, `server`) must also pass `make drill`;
+when it changes what the drill expects, update `internal/drill` in the same change.
 
 ## Rules
 

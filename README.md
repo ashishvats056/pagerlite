@@ -292,9 +292,30 @@ version each binary uses.
 make test    # go test -race ./...
 make cover   # coverage summary
 make lint    # go vet + gofmt
+make drill   # live drill, about four minutes (below)
 ```
 
 See [`DESIGN.md`](DESIGN.md) for the design and the decisions behind it.
+
+### Live drill
+
+`make drill` builds `bin/pagerlite` and runs it end to end against mock Twilio and mock
+Meta WhatsApp Cloud servers ([`internal/drill`](internal/drill)). The mocks play the people
+being paged: they answer calls and press digits, tap WhatsApp buttons and text replies,
+all with correctly signed callbacks, and send forged ones too. It checks:
+
+- the escalation timeline: WhatsApp at once, SMS at 15s, a call at 30s, and no escalation
+  after an ack;
+- retry and fall-through when WhatsApp is down, with the SMS saying WhatsApp failed;
+- early escalation when nobody at a level can be reached;
+- acks and resolves by keypress, button and text, and that forged callbacks and strangers
+  change nothing;
+- the log: valid JSON lines, no repeated keys, no unexpected warnings, and no secret, ack
+  token or phone number.
+
+It uses fresh random tokens each run and waits on real timers, so it takes about four
+minutes; `make test` skips it. CI runs it on every push. When it fails, it keeps its
+directory (config, `pager.log`, database) and prints the path.
 
 ## License
 

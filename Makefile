@@ -9,13 +9,18 @@ DIST_FILES := README.md SETUP.md CHANGELOG.md LICENSE pager.example.yaml .env.ex
 # the server. GNU tar (CI) and bsdtar (macOS) spell this differently.
 TAR_OWNER := $(shell tar --version 2>/dev/null | grep -q GNU && echo "--owner=0 --group=0 --numeric-owner" || echo "--uid 0 --gid 0 --numeric-owner")
 
-.PHONY: build test cover lint docker release release-test clean
+.PHONY: build test drill cover lint docker release release-test clean
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/pagerlite ./cmd/pagerlite
 
 test:
 	go test -race ./...
+
+# The live drill (internal/drill): the built binary end to end against mock
+# Twilio and WhatsApp Cloud. About four minutes; `make test` skips it.
+drill: build
+	PAGERLITE_DRILL_BIN=$(CURDIR)/bin/pagerlite go test -count=1 -v -timeout 10m ./internal/drill/
 
 cover:
 	go test -coverprofile=coverage.out ./... && go tool cover -func=coverage.out | tail -1
