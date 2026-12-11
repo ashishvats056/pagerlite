@@ -12,6 +12,25 @@ schema, behaviour), Added, Changed, Fixed, Security.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-11
+
+### Upgrade notes
+- WhatsApp Cloud: the default Graph API version is now `v25.0`. Meta retires `v21.0`, the
+  default of 0.1.0 and 0.1.1, on 21 January 2027; after that, sends with it fail. Upgrade
+  before then. If your config sets `api_version`, remove it or set `v25.0`;
+  `pagerlite check` now warns about older pinned versions. No other config or database
+  changes.
+
+### Fixed
+- WhatsApp Cloud: default Graph API version `v25.0` instead of `v21.0`, which Meta
+  retires on 21 January 2027.
+- Twilio: callbacks are accepted when `public_url` has a port; Twilio drops the port from
+  the URL it signs for voice calls over HTTPS.
+- Twilio calls: the call script stays under Twilio's 4000-character limit even when the
+  alert text has many characters that need escaping.
+- WhatsApp (Meta and Twilio): template parameters stay within WhatsApp's 1024-character
+  body limit together; the ack link is never cut.
+
 ## [0.1.1] - 2026-12-01
 
 ### Upgrade notes
