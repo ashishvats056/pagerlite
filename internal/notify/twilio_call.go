@@ -68,12 +68,28 @@ func (t *twilioCall) Send(ctx context.Context, to Recipient, msg Message) error 
 	form := url.Values{
 		"To":    {to.Address},
 		"From":  {t.s.From},
-		"Twiml": {callTwiML(OneLine(msg.Speech(), 1000), t.env.CallbackURL(t.name, msg.AckToken))},
+		"Twiml": {fitTwiML(msg.Speech(), t.env.CallbackURL(t.name, msg.AckToken))},
 	}
 	if t.s.MachineDetection {
 		form.Set("MachineDetection", "Enable")
 	}
 	return t.api.post(ctx, "Calls.json", form)
+}
+
+// maxTwiML is Twilio's limit on the Twiml parameter of a call
+// (https://www.twilio.com/docs/voice/api/call-resource).
+const maxTwiML = 4000
+
+// fitTwiML builds the call script with as much of the speech as fits in
+// maxTwiML once XML-escaped (escaping can make text five times longer).
+func fitTwiML(speech, callback string) string {
+	var twiml string
+	for n := 1000; n > 0; n -= 100 {
+		if twiml = callTwiML(OneLine(speech, n), callback); len(twiml) <= maxTwiML {
+			return twiml
+		}
+	}
+	return callTwiML("", callback)
 }
 
 // callTwiML builds the inline call script. Every interpolated value is

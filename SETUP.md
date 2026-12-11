@@ -191,15 +191,18 @@ Keys (* required):
 Calls read the alert (and the fall-through note) and accept **1 = acknowledge, 2 = resolve**. Twilio posts the
 keypress to `{public_url}/cb/<channel>/…` automatically; nothing to configure.
 India: SMS to +91 needs DLT registration through Twilio and a matching `body_template`.
-DLT variables are often capped at about 30 characters, shorter than an ack link
-(unverified); if the link is rejected, leave it out and let a WhatsApp or call step carry
-the ack.
+Links in SMS to India are blocked unless their domain is whitelisted on your DLT portal
+(TRAI, since October 2024): whitelist the `public_url` domain and register the link
+variable as `{#url#}`. An ack link is about 75 characters; some operators cap a variable
+at about 30, so if the link is rejected, leave it out and let a WhatsApp or call step
+carry the ack.
 
 ### Exotel (`exotel_call`, `exotel_sms`)
 Keys (* required):
 - both: `sid`*, `api_key`*, `api_token`*, `subdomain` (`api.exotel.com`; Mumbai cluster
   `api.in.exotel.com`)
-- `exotel_call`: `caller_id`* (your Exophone), `flow_url`*, `time_limit` (5m), `time_out` (30s)
+- `exotel_call`: `caller_id`* (your Exophone), `flow_url`*, `time_limit` (5m, at most 4h:
+  Exotel's limit), `time_out` (30s, ring time)
 - `exotel_sms`: `from`*, `dlt_entity_id`, `dlt_template_id`, `body_template`, `max_length` (320)
 
 Exotel calls run a flow built once in the Exotel dashboard (manual step for the human).
@@ -211,18 +214,25 @@ always pair `exotel_call` with a message step that carries the details.
    `CustomField`, which Exotel forwards to the passthru.
 2. Copy the flow's app id into `flow_url`: `http://my.exotel.com/<sid>/exoml/start_voice/<app id>`.
 3. Verify with a real call (Phase 8): press 1 and check the incident becomes acknowledged.
-   The passthru parameter names were written from Exotel's docs but not yet verified on a
-   live account; if pressing 1 does not ack, capture one passthru request and report it.
+   The passthru parameters (`digits`, `CustomField`) follow Exotel's docs but have not yet
+   been seen on a live account; if pressing 1 does not ack, capture one passthru request
+   and report it.
 SMS to Indian numbers must match the DLT template exactly: set `body_template` to the
-registered text with only the variable parts templated.
+registered text with only the variable parts templated, and set `dlt_entity_id` and
+`dlt_template_id`. The same link rules apply as for Twilio above: whitelist the
+`public_url` domain and register the link variable as `{#url#}`.
 
 ### Meta WhatsApp Cloud API (`whatsapp_cloud`)
 Keys (* required): `phone_number_id`*, `access_token`* (system-user permanent token),
 `template`*, `app_secret` (needed to accept replies), `verify_token` (any random string,
 `pagerlite token`; needed for the webhook handshake), `resolved_template` (empty = no
 resolve notices), `language` (en), `body_params` ([headline, note, ack_url]),
-`resolved_body_params` ([headline]), `quick_reply_buttons` (true), `api_version` (v21.0).
-Empty values are sent as `-` because WhatsApp rejects empty parameters.
+`resolved_body_params` ([headline]), `quick_reply_buttons` (true), `api_version` (v25.0;
+leave it unset so upgrades move it before Meta retires a version, and `pagerlite check`
+warns when it is pinned to an older one).
+Empty values are sent as `-` because WhatsApp rejects empty parameters. WhatsApp caps a
+template body at 1024 characters, so pagerlite keeps the parameters to 900 together
+(never cutting the ack link); keep the template's own text under about 120 characters.
 1. Create a Meta app with WhatsApp, register the sending number, complete business
    verification if Meta asks for it.
 2. Create and get approved a **Utility** template named as in `template`, e.g. body
@@ -230,7 +240,10 @@ Empty values are sent as `-` because WhatsApp rejects empty parameters.
    with two **quick reply** buttons
    `Acknowledge` and `Resolve` (in that order). Optional `incident_resolved` template:
    `Resolved: {{1}}`. `body_params` must list fields in the same order as `{{1}}`, `{{2}}`…
-   (fields: `headline, summary, ack_url, severity, count, note`).
+   (fields: `headline, summary, ack_url, severity, count, note`). Meta asks for a sample
+   value for each variable when you submit the template, and rejects a body that starts
+   or ends with a variable; keep the wording about the alert, since promotional wording
+   makes Meta re-categorize it as Marketing.
 3. Webhook: callback URL `{public_url}/cb/<channel name>`, verify token = `verify_token`,
    subscribe to `messages`.
 Replies: tapping a button acts on that alert (Resolve still works after Acknowledge on the
@@ -282,15 +295,15 @@ trigger a real test alert from the tool.
 | Tool | Where |
 |---|---|
 | Alertmanager | `receivers: [{name: pagerlite, webhook_configs: [{url: <URL>, send_resolved: true}]}]` and route alerts to it |
-| Grafana | Alerting → Contact points → Webhook → URL; attach to a notification policy |
+| Grafana | Alerting → Contact points → Webhook → URL; attach to a notification policy. Leave "Custom Payload" off: it replaces the body the preset reads |
 | Datadog | Integrations → Webhooks → URL + the custom payload from `internal/ingest/presets/datadog.yaml`; mention `@webhook-<name>` in monitors. Tags arrive as one `tags` label, so route with `labels: {tags: "~env:prod"}` |
 | New Relic | Alerts → Destinations → Webhook; workflow payload from `presets/newrelic.yaml` |
 | CloudWatch | SNS topic → subscription, protocol HTTPS, endpoint = URL (pagerlite confirms it); set alarms' actions to the topic for ALARM and OK |
 | Azure Monitor | Action group → Webhook, **enable the common alert schema** |
-| Google Cloud | Monitoring → Notification channels → Webhooks |
-| Sentry | Legacy WebHooks plugin → URL |
-| Uptime Kuma | Notification → Webhook → URL, JSON body |
-| UptimeRobot | Alert contact → Webhook, POST JSON, payload from `presets/uptimerobot.yaml` |
+| Google Cloud | Monitoring → Notification channels → Webhooks; in each alert policy tick "Notify on incident closure" so incidents resolve. Log-based alert policies never send a closure, so resolve those in pagerlite |
+| Sentry | Settings → Custom Integrations → Internal Integration with Webhook URL = URL and "Alert Rule Action" on; then add the action "Send a notification via <integration>" to issue alert rules. (The legacy WebHooks plugin with an alert rule action also works.) Sentry sends no resolve: resolve in pagerlite |
+| Uptime Kuma | Notification → Webhook → URL, method POST, JSON body. Certificate and domain expiry reminders page as warning and are resolved in pagerlite |
+| UptimeRobot | Integrations → Add Integration → Webhook (Team and Scale plans), POST JSON, payload from `presets/uptimerobot.yaml`. SSL and domain expiry alerts get their own incident, resolved in pagerlite |
 | Anything else | `type: mapped`, see below |
 
 Preset files with the payload to paste are in the repo, and on GitHub at

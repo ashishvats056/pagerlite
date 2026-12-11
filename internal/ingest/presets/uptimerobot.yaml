@@ -1,4 +1,5 @@
-# uptimerobot: UptimeRobot "Webhook" alert contact. UptimeRobot replaces
+# uptimerobot: UptimeRobot webhook integration (Integrations → Add
+# Integration → Webhook; Team and Scale plans). UptimeRobot replaces
 # *variables* in a body you define; set "Send as JSON (application/json)"
 # and use exactly:
 #
@@ -7,9 +8,10 @@
 #    "alertTypeFriendlyName":"*alertTypeFriendlyName*","alertDetails":"*alertDetails*"}
 #
 # URL to notify: https://<public_url>/hooks/<integration>/<token> (POST).
-# alertType 1 = down (trigger), 2 = up (resolve); other types (e.g. SSL
-# expiry) trigger. One incident per monitor (monitorID).
-dedup_key: monitorID
+# alertType 1 = down (trigger), 2 = up (resolve), 3 = SSL or domain expiry
+# (triggers its own incident, which never resolves on its own: resolve it in
+# pagerlite once renewed). One down/up incident per monitor (monitorID).
+dedup_key: "{{.item.monitorID}}{{if eq (printf \"%v\" .item.alertType) \"3\"}}-expiry{{end}}"
 title: monitorFriendlyName|monitorURL
 summary: alertDetails|alertTypeFriendlyName
 default_severity: critical

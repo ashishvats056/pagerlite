@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"sort"
 	"strings"
 	"text/template"
+	"unicode/utf8"
 )
 
 // TemplateData is what body/URL/header templates (http, sms body_template)
@@ -90,6 +92,47 @@ func (d TemplateData) field(name string) string {
 		return d.Note
 	}
 	return ""
+}
+
+// waParamBudget is how many characters WhatsApp template parameters may use
+// together. WhatsApp caps a template body at 1024 characters including the
+// template's own text; 900 leaves room for that text.
+const waParamBudget = 900
+
+// minParamLen keeps a parameter readable even when the ack link is long.
+const minParamLen = 40
+
+// templateValues renders fields for WhatsApp template parameters (Meta and
+// Twilio). Each value is one line ("-" when empty, as WhatsApp rejects empty
+// parameters); ack_url is never cut, since a cut link is broken; the other
+// values share what is left of waParamBudget, short values first so their
+// unused share goes to the long ones.
+func (d TemplateData) templateValues(fields []string) []string {
+	out := make([]string, len(fields))
+	left := waParamBudget
+	var shared []int
+	for i, f := range fields {
+		out[i] = OneLine(d.field(f), 0)
+		if f == "ack_url" {
+			left -= utf8.RuneCountInString(out[i])
+		} else {
+			shared = append(shared, i)
+		}
+	}
+	sort.SliceStable(shared, func(a, b int) bool {
+		return utf8.RuneCountInString(out[shared[a]]) < utf8.RuneCountInString(out[shared[b]])
+	})
+	for k, i := range shared {
+		limit := max(left/(len(shared)-k), minParamLen)
+		out[i] = OneLine(out[i], limit)
+		left -= utf8.RuneCountInString(out[i])
+	}
+	for i := range out {
+		if out[i] == "" {
+			out[i] = "-"
+		}
+	}
+	return out
 }
 
 // templateFields are the field names allowed in WhatsApp variable mappings.

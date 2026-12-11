@@ -6,13 +6,17 @@
 # notification on each monitor.
 #
 # heartbeat.status 0 = DOWN (trigger), 1 = UP (resolve). One incident per
-# monitor (monitor.id). The "Test" button sends heartbeat: null and
-# monitor: null with only msg set; that pages with msg as the title so you
-# can see the path works end to end.
+# monitor (monitor.id). Keep the HTTP method POST.
+#
+# Messages without a heartbeat page as warning, not critical: the "Test"
+# button (title "<name> Testing", so you can see the path works end to end)
+# and TLS-certificate and domain expiry reminders. Those reminders never
+# resolve on their own, and each one ("... in 14 days", "... in 7 days")
+# opens its own incident: resolve them in pagerlite once renewed.
 dedup_key: monitor.id
 title: monitor.name|msg
 summary: heartbeat.msg|msg
-default_severity: critical
+severity: "{{if .item.heartbeat}}critical{{else}}warning{{end}}"
 status: heartbeat.status
 resolved_values: ["1"]
 labels:

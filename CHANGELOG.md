@@ -12,6 +12,39 @@ schema, behaviour), Added, Changed, Fixed, Security.
 
 ## [Unreleased]
 
+### Upgrade notes
+- WhatsApp Cloud: the default Graph API version is now `v25.0`. Meta retires `v21.0`, the
+  old default, on 21 January 2027, after which sends with it fail. If your config sets
+  `api_version`, remove it or set `v25.0`; `pagerlite check` now warns about older ones.
+- New Relic: priority `HIGH` now maps to `warning` instead of `error` (New Relic uses HIGH
+  for warning thresholds). Check routes that match `severity: [error]` for New Relic.
+- CloudWatch alarms that notify per contributor (Metrics Insights multiple time series,
+  PromQL, log alarms with `BY`) now open one incident per contributor, titled with its
+  attributes, instead of one for the whole alarm.
+
+### Added
+- Sentry: alerts from an Internal Integration's alert rule action, besides the legacy
+  WebHooks plugin.
+- `pagerlite check` warns when a `whatsapp_cloud` channel pins an `api_version` older
+  than the default.
+- [SECURITY.md](https://github.com/ashishvats056/pagerlite/blob/master/SECURITY.md): how
+  to report a vulnerability privately.
+
+### Fixed
+- CloudWatch: one contributor recovering no longer resolves the incident while other
+  contributors of the same alarm are still in ALARM.
+- Twilio: callbacks are accepted when `public_url` has a port; Twilio drops the port from
+  the URL it signs for voice calls over HTTPS.
+- Twilio calls: the call script stays under Twilio's 4000-character limit even when the
+  alert text has many characters that need escaping.
+- WhatsApp (Meta and Twilio): template parameters stay within WhatsApp's 1024-character
+  body limit together; the ack link is never cut.
+- Exotel calls: `time_limit` above Exotel's 4-hour maximum is rejected at startup.
+- Uptime Kuma: certificate and domain expiry reminders (and the Test button) page as
+  warning, not critical.
+- UptimeRobot: SSL and domain expiry alerts open their own incident instead of merging
+  into the monitor's down/up incident; setup steps now point at Integrations → Webhook.
+
 ## [0.1.1] - 2026-12-01
 
 ### Upgrade notes

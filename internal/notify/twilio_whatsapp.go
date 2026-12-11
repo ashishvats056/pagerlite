@@ -117,13 +117,18 @@ func contentVariables(vars map[string]string, d TemplateData) (string, error) {
 	if len(vars) == 0 {
 		return "", nil
 	}
+	keys := make([]string, 0, len(vars))
+	for k := range vars {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys) // stable order, so the shared length budget is deterministic
+	fields := make([]string, len(keys))
+	for i, k := range keys {
+		fields[i] = vars[k]
+	}
 	out := make(map[string]string, len(vars))
-	for k, field := range vars {
-		v := OneLine(d.field(field), 900)
-		if v == "" {
-			v = "-"
-		}
-		out[k] = v
+	for i, v := range d.templateValues(fields) {
+		out[keys[i]] = v
 	}
 	b, err := json.Marshal(out)
 	if err != nil {

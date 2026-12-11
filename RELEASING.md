@@ -74,6 +74,10 @@ outward-facing: an agent asks the maintainer before each push.
 1. `git switch master && git pull`, then `make lint test release-test drill`. The drill
    (about four minutes) runs the built binary against mock Twilio and WhatsApp Cloud; see
    [README.md](README.md#live-drill).
+   Also check the Meta Graph API changelog
+   (https://developers.facebook.com/docs/graph-api/changelog): if the default
+   `notify.WhatsAppCloudAPIVersion` ends within a year, move it to a newer version in this
+   release (and patch the supported lines), since orgs stay on a release for a long time.
 2. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` (keep a new
    empty `## [Unreleased]` above it). Fill in **Upgrade notes**: config changes, schema
    migrations, behaviour changes. Commit: `chore: release vX.Y.Z`.

@@ -1,21 +1,28 @@
-# sentry: Sentry "WebHooks" legacy integration (Settings → Legacy
-# Integrations → WebHooks, callback URL https://<public_url>/hooks/<integration>/<token>),
-# triggered by an issue alert rule action "Send a notification via WebHooks".
+# sentry: issue alerts from Sentry, in either of two formats.
 #
-# Payload fields used: id (the issue/group id), project_name / project_slug,
-# message, culprit, level, url, triggering_rules and event.title /
-# event.environment.
+# 1. Internal Integration (recommended): Settings → Custom Integrations →
+#    Create New Integration → Internal Integration, Webhook URL
+#    https://<public_url>/hooks/<integration>/<token>, enable "Alert Rule
+#    Action". Then in an issue alert rule add the action "Send a notification
+#    via <your integration>". Payload: action "triggered", data.event
+#    (issue_id, title, culprit, level, environment, web_url) and
+#    data.triggered_rule.
+# 2. Legacy "WebHooks" integration (Settings → Legacy Integrations →
+#    WebHooks, same callback URL), with the alert rule action "Send a
+#    notification via WebHooks". Payload: id (the issue id), project_slug,
+#    message, culprit, level, url, triggering_rules and event. Sentry plans
+#    to migrate these away, so prefer the first.
 #
-# Sentry sends no "resolved" webhook through this integration, so incidents
-# from Sentry must be resolved in pagerlite (ack link, API or CLI). Repeated
-# events for the same issue only bump the open incident's count.
-dedup_key: id
-title: event.title|message|culprit
-summary: culprit|message
-severity: level|event.level
+# Neither sends a "resolved" alert, so incidents from Sentry are resolved in
+# pagerlite (ack link, API or CLI). Repeated alerts for the same issue only
+# bump the open incident's count.
+dedup_key: id|data.event.issue_id
+title: event.title|data.event.title|message|culprit|data.event.culprit
+summary: culprit|data.event.culprit|message
+severity: level|event.level|data.event.level
 default_severity: error
 labels:
   project: project_slug|project|project_name
-  environment: event.environment
-  rule: triggering_rules.0
-links: [url]
+  environment: event.environment|data.event.environment
+  rule: triggering_rules.0|data.triggered_rule
+links: [url, data.event.web_url]

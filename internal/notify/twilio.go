@@ -60,11 +60,45 @@ func verifyTwilio(authToken, publicURL string, r *http.Request, form url.Values)
 	if got == "" {
 		return errors.New("twilio: missing X-Twilio-Signature")
 	}
-	want := twilioSignature(authToken, externalURL(publicURL, r.URL.RequestURI()), form)
-	if subtle.ConstantTimeCompare([]byte(got), []byte(want)) != 1 {
+	ok := false
+	for _, u := range portVariants(externalURL(publicURL, r.URL.RequestURI())) {
+		want := twilioSignature(authToken, u, form)
+		if subtle.ConstantTimeCompare([]byte(got), []byte(want)) == 1 {
+			ok = true
+		}
+	}
+	if !ok {
 		return errors.New("twilio: bad signature")
 	}
 	return nil
+}
+
+// portVariants lists the URL as given plus the form Twilio may have signed
+// instead: for voice over HTTPS Twilio drops the port from the URL it signs,
+// while for SMS it keeps it (https://www.twilio.com/docs/usage/security).
+// So a URL with a port is also tried without it, and an https URL without
+// one also with :443, as Twilio's own libraries do.
+func portVariants(full string) []string {
+	u, err := url.Parse(full)
+	if err != nil || u.Host == "" {
+		return []string{full}
+	}
+	origin := u.Scheme + "://" + u.Host
+	if !strings.HasPrefix(full, origin) {
+		return []string{full}
+	}
+	rest := full[len(origin):]
+	host := u.Hostname()
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]" // IPv6
+	}
+	switch {
+	case u.Port() != "":
+		return []string{full, u.Scheme + "://" + host + rest}
+	case u.Scheme == "https":
+		return []string{full, u.Scheme + "://" + host + ":443" + rest}
+	}
+	return []string{full}
 }
 
 func twilioSignature(authToken, fullURL string, form url.Values) string {

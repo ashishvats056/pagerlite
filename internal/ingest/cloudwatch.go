@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -71,7 +72,11 @@ type cwAlarm struct {
 	NewStateReason   string `json:"NewStateReason"`
 	Region           string `json:"Region"`
 	AlarmArn         string `json:"AlarmArn"`
-	Trigger          struct {
+	// Set by alarms that notify per contributor (Metrics Insights multiple
+	// time series, PromQL, log alarms with BY): one alarm, many incidents.
+	ContributorID         string            `json:"AlarmContributorId"`
+	ContributorAttributes map[string]string `json:"AlarmContributorAttributes"`
+	Trigger               struct {
 		MetricName string `json:"MetricName"`
 		Namespace  string `json:"Namespace"`
 		Dimensions []struct {
@@ -127,7 +132,7 @@ func (c *cloudwatch) alarmEvent(a cwAlarm) model.Event {
 	ev := model.Event{
 		Integration: c.name,
 		Source:      typeCloudWatch,
-		Title:       clean(a.AlarmName, maxTitleRunes),
+		Title:       clean(joinNonEmpty(" ", a.AlarmName, contributorText(a)), maxTitleRunes),
 		Summary:     clean(joinNonEmpty("\n", a.AlarmDescription, a.NewStateReason), maxSummaryRunes),
 		Action:      model.ActionTrigger,
 		Severity:    model.SeverityError,
@@ -144,7 +149,32 @@ func (c *cloudwatch) alarmEvent(a cwAlarm) model.Event {
 	if key == "" {
 		key = a.AlarmName
 	}
+	if a.ContributorID != "" {
+		// each contributor fires and recovers on its own
+		key += "/contributor/" + a.ContributorID
+	}
 	return finish(ev, key)
+}
+
+// contributorText names a contributor in the title, e.g.
+// "(TableName=orders)", so incidents of one alarm can be told apart.
+func contributorText(a cwAlarm) string {
+	if len(a.ContributorAttributes) == 0 {
+		if a.ContributorID == "" {
+			return ""
+		}
+		return "(" + a.ContributorID + ")"
+	}
+	keys := make([]string, 0, len(a.ContributorAttributes))
+	for k := range a.ContributorAttributes {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, len(keys))
+	for i, k := range keys {
+		parts[i] = k + "=" + a.ContributorAttributes[k]
+	}
+	return "(" + strings.Join(parts, ", ") + ")"
 }
 
 func alarmLabels(a cwAlarm) map[string]string {
@@ -155,6 +185,9 @@ func alarmLabels(a cwAlarm) map[string]string {
 	addLabel(labels, "metric_name", a.Trigger.MetricName)
 	for _, d := range a.Trigger.Dimensions {
 		addLabel(labels, d.Name, d.Value)
+	}
+	for k, v := range a.ContributorAttributes {
+		addLabel(labels, k, v)
 	}
 	return labels
 }

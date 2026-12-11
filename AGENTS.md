@@ -113,14 +113,23 @@ when it changes what the drill expects, update `internal/drill` in the same chan
 
 ## Known uncertainties (verify against provider docs before relying on them)
 
-- Exotel: passthru parameter names (`digits`, `CustomField`) and whether `CustomField` from
-  `Calls/connect` reaches a Passthru applet; DLT field names; `TimeLimit`/`TimeOut` units.
-- Twilio: `ContentVariables` with named (non-numeric) variables.
-- Meta WhatsApp Cloud: quick-reply button parameter shape; Graph API version default `v21.0`;
-  whether the suggested three-variable template wording in SETUP.md is approved as is.
+Checked against official docs on 2026-12-11; what is left needs a live test.
+
+- Exotel: `digits`, `CustomField` (reaches the Passthru), DLT field names and
+  `TimeLimit`/`TimeOut` (seconds) match the docs; not yet seen on a live account.
+  `Calls/connect.json` (the docs show `Calls/connect`) to confirm on a live call.
+- Twilio: `ContentVariables` with named (non-numeric) keys: Content API accepts them, but
+  every WhatsApp rule is written for numbered ones; docs recommend `{"1": ...}`.
+- Meta WhatsApp Cloud: send and webhook shapes match the docs. The Graph API default
+  (`notify.WhatsAppCloudAPIVersion`) must move forward before Meta retires it (see
+  RELEASING.md); whether the SETUP.md template wording is approved as is needs a real
+  submission.
 - WhatsApp calls: no built-in channel (Meta's Calling API needs user permission and WebRTC);
   documented as an `http`/`exec` channel.
-- India DLT: whether a variable can hold a full ack link (often capped at ~30 characters).
-- Presets written from memory of payload formats: Datadog (`$AGGREG_KEY` stability),
-  New Relic workflow payload, Sentry (legacy plugin only), Uptime Kuma test payload.
+- India DLT: link domains must be whitelisted (TRAI, Oct 2024). Whether a `{#url#}`
+  variable can hold a ~75-character ack link varies by operator; untested.
+- Presets: New Relic's default webhook template (the fallback field names) is not
+  documented; Sentry's legacy WebHooks payload still ships but Sentry plans to migrate it;
+  Datadog's `$ALERT_PRIORITY` for monitors without a priority and its escaping of `"` in
+  `$EVENT_MSG` are undocumented.
 - SMTP: PLAIN auth only (no LOGIN/XOAUTH2).

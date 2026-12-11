@@ -131,8 +131,9 @@ Everything lives in `pager.yaml`; see the fully commented
 | `cloudwatch` | SNS topic → HTTPS subscription (auto-confirmed) |
 | `azure` | action group → webhook, common alert schema on |
 | `gcp` | notification channel → webhook |
-| `sentry` | legacy WebHooks plugin |
-| `uptimekuma`, `uptimerobot` | webhook notification |
+| `sentry` | Internal Integration alert rule action (or the legacy WebHooks plugin) |
+| `uptimekuma` | webhook notification |
+| `uptimerobot` | Integrations → Webhook (Team and Scale plans) |
 | `generic` | pagerlite's own JSON: `{dedup_key, title, summary, severity, action, labels, links}` |
 | `mapped` | any JSON: map the fields yourself |
 

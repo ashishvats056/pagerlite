@@ -39,6 +39,7 @@ package notify
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -88,8 +89,15 @@ func newExotelCall(_ string, ch config.Channel, env Env) (Notifier, error) {
 	if s.TimeLimit.Duration < time.Second || s.TimeOut.Duration < time.Second {
 		return nil, errors.New("time_limit and time_out must be at least 1s")
 	}
+	if s.TimeLimit.Duration > maxExotelCall {
+		return nil, fmt.Errorf("time_limit cannot be longer than %s (Exotel's limit)", maxExotelCall)
+	}
 	return &exotelCall{api: api, s: s}, nil
 }
+
+// maxExotelCall is Exotel's longest TimeLimit, 14400 seconds
+// (https://developer.exotel.com/docs/voice-v1/api-reference/connect-to-flow).
+const maxExotelCall = 4 * time.Hour
 
 // IsCall marks this as a voice channel.
 func (e *exotelCall) IsCall() bool { return true }
