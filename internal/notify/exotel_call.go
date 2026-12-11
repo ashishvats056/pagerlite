@@ -32,8 +32,11 @@ package notify
 //	subdomain: api.in.exotel.com   # default api.exotel.com
 //	caller_id: "080XXXXXXXX"       # your ExoPhone
 //	flow_url: http://my.exotel.com/{sid}/exoml/start_voice/{app_id}
-//	time_limit: 5m                 # max call length, default 5m
-//	time_out: 30s                  # ring time, default 30s
+//	max_call_length: 5m            # default 5m, at most 4h (Exotel's limit)
+//	ring_timeout: 30s              # default 30s
+//
+// time_limit and time_out, the old names of max_call_length and
+// ring_timeout, still work; `pagerlite check` warns about them.
 //	api_base: ""                   # for testing or regional endpoints
 
 import (
@@ -50,11 +53,14 @@ import (
 )
 
 type exotelCallSettings struct {
-	exotelAuth `yaml:",inline"`
-	CallerID   string          `yaml:"caller_id"`
-	FlowURL    string          `yaml:"flow_url"`
-	TimeLimit  config.Duration `yaml:"time_limit"`
-	TimeOut    config.Duration `yaml:"time_out"`
+	exotelAuth    `yaml:",inline"`
+	CallerID      string          `yaml:"caller_id"`
+	FlowURL       string          `yaml:"flow_url"`
+	MaxCallLength config.Duration `yaml:"max_call_length"`
+	RingTimeout   config.Duration `yaml:"ring_timeout"`
+	// Old names, still read (renamed in 0.2.0).
+	OldTimeLimit config.Duration `yaml:"time_limit"`
+	OldTimeOut   config.Duration `yaml:"time_out"`
 }
 
 type exotelCall struct {
@@ -80,19 +86,42 @@ func newExotelCall(_ string, ch config.Channel, env Env) (Notifier, error) {
 	if u, err := url.Parse(s.FlowURL); err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return nil, errors.New("flow_url must look like http://my.exotel.com/{sid}/exoml/start_voice/{app_id}")
 	}
-	if s.TimeLimit.Duration == 0 {
-		s.TimeLimit.Duration = 5 * time.Minute
-	}
-	if s.TimeOut.Duration == 0 {
-		s.TimeOut.Duration = 30 * time.Second
-	}
-	if s.TimeLimit.Duration < time.Second || s.TimeOut.Duration < time.Second {
-		return nil, errors.New("time_limit and time_out must be at least 1s")
-	}
-	if s.TimeLimit.Duration > maxExotelCall {
-		return nil, fmt.Errorf("time_limit cannot be longer than %s (Exotel's limit)", maxExotelCall)
+	if err := s.applyTimes(); err != nil {
+		return nil, err
 	}
 	return &exotelCall{api: api, s: s}, nil
+}
+
+// applyTimes reads the old key names, applies defaults and checks limits.
+func (s *exotelCallSettings) applyTimes() error {
+	for _, k := range []struct {
+		name, old string
+		cur, prev *config.Duration
+	}{
+		{"max_call_length", "time_limit", &s.MaxCallLength, &s.OldTimeLimit},
+		{"ring_timeout", "time_out", &s.RingTimeout, &s.OldTimeOut},
+	} {
+		if k.prev.Duration == 0 {
+			continue
+		}
+		if k.cur.Duration != 0 {
+			return fmt.Errorf("set %s or %s (its old name), not both", k.name, k.old)
+		}
+		*k.cur = *k.prev
+	}
+	if s.MaxCallLength.Duration == 0 {
+		s.MaxCallLength.Duration = 5 * time.Minute
+	}
+	if s.RingTimeout.Duration == 0 {
+		s.RingTimeout.Duration = 30 * time.Second
+	}
+	if s.MaxCallLength.Duration < time.Second || s.RingTimeout.Duration < time.Second {
+		return errors.New("max_call_length and ring_timeout must be at least 1s")
+	}
+	if s.MaxCallLength.Duration > maxExotelCall {
+		return fmt.Errorf("max_call_length cannot be longer than %s (Exotel's limit)", maxExotelCall)
+	}
+	return nil
 }
 
 // maxExotelCall is Exotel's longest TimeLimit, 14400 seconds
@@ -114,8 +143,8 @@ func (e *exotelCall) Send(ctx context.Context, to Recipient, msg Message) error 
 		"CallerId":    {e.s.CallerID},
 		"Url":         {e.s.FlowURL},
 		"CustomField": {msg.AckToken},
-		"TimeLimit":   {strconv.Itoa(int(e.s.TimeLimit.Seconds()))},
-		"TimeOut":     {strconv.Itoa(int(e.s.TimeOut.Seconds()))},
+		"TimeLimit":   {strconv.Itoa(int(e.s.MaxCallLength.Seconds()))},
+		"TimeOut":     {strconv.Itoa(int(e.s.RingTimeout.Seconds()))},
 	}
 	return e.api.post(ctx, "Calls/connect.json", form)
 }

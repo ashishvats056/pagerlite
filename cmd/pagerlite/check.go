@@ -99,6 +99,7 @@ func warnings(cfg *config.Config, notifiers map[string]notify.Notifier) []string
 	}
 	out = append(out, noteWarnings(cfg)...)
 	out = append(out, graphVersionWarnings(cfg)...)
+	out = append(out, renamedKeyWarnings(cfg)...)
 	out = append(out, unusedWarnings(cfg)...)
 	sort.Strings(out)
 	return out

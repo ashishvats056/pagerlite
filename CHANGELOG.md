@@ -18,6 +18,9 @@ schema, behaviour), Added, Changed, Fixed, Security.
   `api_version`, remove it or set `v25.0`; `pagerlite check` now warns about older ones.
 - New Relic: priority `HIGH` now maps to `warning` instead of `error` (New Relic uses HIGH
   for warning thresholds). Check routes that match `severity: [error]` for New Relic.
+- Exotel calls: `time_limit` is now `max_call_length` and `time_out` is now `ring_timeout`.
+  The old names still work for now; `pagerlite check` warns about them, so rename them
+  when convenient. Setting both an old and a new name is an error.
 - CloudWatch alarms that notify per contributor (Metrics Insights multiple time series,
   PromQL, log alarms with `BY`) now open one incident per contributor, titled with its
   attributes, instead of one for the whole alarm.
@@ -26,7 +29,7 @@ schema, behaviour), Added, Changed, Fixed, Security.
 - Sentry: alerts from an Internal Integration's alert rule action, besides the legacy
   WebHooks plugin.
 - `pagerlite check` warns when a `whatsapp_cloud` channel pins an `api_version` older
-  than the default.
+  than the default, and when a channel uses a renamed key.
 - [SECURITY.md](https://github.com/ashishvats056/pagerlite/blob/master/SECURITY.md): how
   to report a vulnerability privately.
 
@@ -39,7 +42,7 @@ schema, behaviour), Added, Changed, Fixed, Security.
   alert text has many characters that need escaping.
 - WhatsApp (Meta and Twilio): template parameters stay within WhatsApp's 1024-character
   body limit together; the ack link is never cut.
-- Exotel calls: `time_limit` above Exotel's 4-hour maximum is rejected at startup.
+- Exotel calls: `max_call_length` above Exotel's 4-hour maximum is rejected at startup.
 - Uptime Kuma: certificate and domain expiry reminders (and the Test button) page as
   warning, not critical.
 - UptimeRobot: SSL and domain expiry alerts open their own incident instead of merging

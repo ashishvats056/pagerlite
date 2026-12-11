@@ -3,6 +3,7 @@ package notify
 import (
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -125,8 +126,25 @@ func TestTwilioSignatureWithoutPort(t *testing.T) {
 	}
 }
 
-func TestExotelCallTimeLimitCap(t *testing.T) {
+func TestExotelCallTimes(t *testing.T) {
 	base := exotelAuthYAML + "caller_id: '0801'\nflow_url: http://my.exotel.com/a/exoml/start_voice/1\n"
-	wantBuildErr(t, "exotel_call", base+"time_limit: 5h", "time_limit cannot be longer than 4h0m0s")
-	mustBuild(t, "exotel_call", base+"time_limit: 4h")
+	wantBuildErr(t, "exotel_call", base+"max_call_length: 5h", "max_call_length cannot be longer than 4h0m0s")
+	wantBuildErr(t, "exotel_call", base+"time_limit: 5h", "max_call_length cannot be longer than 4h0m0s")
+	wantBuildErr(t, "exotel_call", base+"ring_timeout: 20s\ntime_out: 30s", "set ring_timeout or time_out (its old name), not both")
+	cases := []struct {
+		yaml           string
+		limit, timeout string
+	}{
+		{"", "300", "30"},
+		{"max_call_length: 4h\nring_timeout: 20s", "14400", "20"},
+		{"time_limit: 10m\ntime_out: 45s", "600", "45"}, // old names still work
+	}
+	for _, c := range cases {
+		n := mustBuild(t, "exotel_call", base+c.yaml).(*exotelCall)
+		limit := strconv.Itoa(int(n.s.MaxCallLength.Seconds()))
+		timeout := strconv.Itoa(int(n.s.RingTimeout.Seconds()))
+		if limit != c.limit || timeout != c.timeout {
+			t.Errorf("%q: TimeLimit=%s TimeOut=%s, want %s %s", c.yaml, limit, timeout, c.limit, c.timeout)
+		}
+	}
 }

@@ -201,8 +201,9 @@ carry the ack.
 Keys (* required):
 - both: `sid`*, `api_key`*, `api_token`*, `subdomain` (`api.exotel.com`; Mumbai cluster
   `api.in.exotel.com`)
-- `exotel_call`: `caller_id`* (your Exophone), `flow_url`*, `time_limit` (5m, at most 4h:
-  Exotel's limit), `time_out` (30s, ring time)
+- `exotel_call`: `caller_id`* (your Exophone), `flow_url`*, `max_call_length` (5m, at most
+  4h: Exotel's limit), `ring_timeout` (30s). Before 0.2.0 these were `time_limit` and
+  `time_out`; the old names still work, and `pagerlite check` warns about them.
 - `exotel_sms`: `from`*, `dlt_entity_id`, `dlt_template_id`, `body_template`, `max_length` (320)
 
 Exotel calls run a flow built once in the Exotel dashboard (manual step for the human).
