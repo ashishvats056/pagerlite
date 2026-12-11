@@ -13,9 +13,6 @@ schema, behaviour), Added, Changed, Fixed, Security.
 ## [Unreleased]
 
 ### Upgrade notes
-- WhatsApp Cloud: the default Graph API version is now `v25.0`. Meta retires `v21.0`, the
-  old default, on 21 January 2027, after which sends with it fail. If your config sets
-  `api_version`, remove it or set `v25.0`; `pagerlite check` now warns about older ones.
 - New Relic: priority `HIGH` now maps to `warning` instead of `error` (New Relic uses HIGH
   for warning thresholds). Check routes that match `severity: [error]` for New Relic.
 - Exotel calls: `time_limit` is now `max_call_length` and `time_out` is now `ring_timeout`.
@@ -28,25 +25,37 @@ schema, behaviour), Added, Changed, Fixed, Security.
 ### Added
 - Sentry: alerts from an Internal Integration's alert rule action, besides the legacy
   WebHooks plugin.
-- `pagerlite check` warns when a `whatsapp_cloud` channel pins an `api_version` older
-  than the default, and when a channel uses a renamed key.
+- `pagerlite check` warns when a channel uses a renamed key.
 - [SECURITY.md](https://github.com/ashishvats056/pagerlite/blob/master/SECURITY.md): how
   to report a vulnerability privately.
 
 ### Fixed
 - CloudWatch: one contributor recovering no longer resolves the incident while other
   contributors of the same alarm are still in ALARM.
+- Exotel calls: `max_call_length` above Exotel's 4-hour maximum is rejected at startup.
+- Uptime Kuma: certificate and domain expiry reminders (and the Test button) page as
+  warning, not critical.
+- UptimeRobot: SSL and domain expiry alerts open their own incident instead of merging
+  into the monitor's down/up incident; setup steps now point at Integrations → Webhook.
+
+## [0.1.2] - 2026-12-11
+
+### Upgrade notes
+- WhatsApp Cloud: the default Graph API version is now `v25.0`. Meta retires `v21.0`, the
+  default of 0.1.0 and 0.1.1, on 21 January 2027; after that, sends with it fail. Upgrade
+  before then. If your config sets `api_version`, remove it or set `v25.0`;
+  `pagerlite check` now warns about older pinned versions. No other config or database
+  changes.
+
+### Fixed
+- WhatsApp Cloud: default Graph API version `v25.0` instead of `v21.0`, which Meta
+  retires on 21 January 2027.
 - Twilio: callbacks are accepted when `public_url` has a port; Twilio drops the port from
   the URL it signs for voice calls over HTTPS.
 - Twilio calls: the call script stays under Twilio's 4000-character limit even when the
   alert text has many characters that need escaping.
 - WhatsApp (Meta and Twilio): template parameters stay within WhatsApp's 1024-character
   body limit together; the ack link is never cut.
-- Exotel calls: `max_call_length` above Exotel's 4-hour maximum is rejected at startup.
-- Uptime Kuma: certificate and domain expiry reminders (and the Test button) page as
-  warning, not critical.
-- UptimeRobot: SSL and domain expiry alerts open their own incident instead of merging
-  into the monitor's down/up incident; setup steps now point at Integrations → Webhook.
 
 ## [0.1.1] - 2026-12-01
 
