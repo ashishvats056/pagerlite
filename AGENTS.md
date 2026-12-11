@@ -109,7 +109,7 @@ Every change must leave `make lint test` green.
 - Exotel: passthru parameter names (`digits`, `CustomField`) and whether `CustomField` from
   `Calls/connect` reaches a Passthru applet; DLT field names; `TimeLimit`/`TimeOut` units.
 - Twilio: `ContentVariables` with named (non-numeric) variables.
-- Meta WhatsApp Cloud: quick-reply button parameter shape; Graph API version default `v21.0`;
+- Meta WhatsApp Cloud: quick-reply button parameter shape; Graph API version default `v25.0` (Meta retires each version about two years after release);
   whether the suggested three-variable template wording in SETUP.md is approved as is.
 - WhatsApp calls: no built-in channel (Meta's Calling API needs user permission and WebRTC);
   documented as an `http`/`exec` channel.

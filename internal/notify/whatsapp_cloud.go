@@ -29,7 +29,7 @@ const whatsappCloudBase = "https://graph.facebook.com"
 //	body_params: [headline, note, ack_url]  # fills {{1}}, {{2}}, {{3}}
 //	resolved_body_params: [headline]
 //	quick_reply_buttons: true         # template has buttons Acknowledge, Resolve
-//	api_version: v21.0
+//	api_version: v25.0               # Graph API version; Meta retires each about two years after release
 //	api_base: ""                      # for testing or regional endpoints
 //
 // Params come from: headline, summary, ack_url, severity, count, note.
@@ -56,6 +56,12 @@ type whatsappCloud struct {
 	client   *http.Client
 	buttons  bool
 }
+
+// WhatsAppCloudAPIVersion is the default Graph API version. Meta retires each
+// version about two years after its release
+// (https://developers.facebook.com/docs/graph-api/changelog), so a release
+// moves this forward before the old one ends.
+const WhatsAppCloudAPIVersion = "v25.0"
 
 var (
 	graphVersionRe = regexp.MustCompile(`^v\d+\.\d+$`)
@@ -94,7 +100,7 @@ func (s *whatsappCloudSettings) applyDefaults() error {
 		s.Language = "en"
 	}
 	if s.APIVersion == "" {
-		s.APIVersion = "v21.0"
+		s.APIVersion = WhatsAppCloudAPIVersion
 	}
 	if len(s.BodyParams) == 0 {
 		s.BodyParams = []string{"headline", "note", "ack_url"}
@@ -106,7 +112,7 @@ func (s *whatsappCloudSettings) applyDefaults() error {
 	case !digitsRe.MatchString(s.PhoneNumberID):
 		return errors.New("phone_number_id must be the numeric id from the WhatsApp Manager")
 	case !graphVersionRe.MatchString(s.APIVersion):
-		return errors.New("api_version must look like v21.0")
+		return errors.New("api_version must look like " + WhatsAppCloudAPIVersion)
 	case !templateNameRe.MatchString(s.Template):
 		return errors.New("template must be a template name (lowercase letters, digits, _)")
 	case s.ResolvedTemplate != "" && !templateNameRe.MatchString(s.ResolvedTemplate):
@@ -151,15 +157,11 @@ func (w *whatsappCloud) Send(ctx context.Context, to Recipient, msg Message) err
 }
 
 // waComponents builds the body parameters and the two quick-reply buttons.
-// Meta rejects newlines, tabs, >4 consecutive spaces and empty text, so
-// values are one line, at most 1000 runes, and "-" when empty.
+// Values come from templateValues: one line, "-" when empty, and short
+// enough together to fit WhatsApp's template body limit.
 func waComponents(params []string, d TemplateData, token string, buttons bool) []any {
 	texts := make([]map[string]string, 0, len(params))
-	for _, p := range params {
-		v := OneLine(d.field(p), 1000)
-		if v == "" {
-			v = "-"
-		}
+	for _, v := range d.templateValues(params) {
 		texts = append(texts, map[string]string{"type": "text", "text": v})
 	}
 	out := []any{map[string]any{"type": "body", "parameters": texts}}

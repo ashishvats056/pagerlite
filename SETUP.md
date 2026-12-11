@@ -221,8 +221,12 @@ Keys (* required): `phone_number_id`*, `access_token`* (system-user permanent to
 `template`*, `app_secret` (needed to accept replies), `verify_token` (any random string,
 `pagerlite token`; needed for the webhook handshake), `resolved_template` (empty = no
 resolve notices), `language` (en), `body_params` ([headline, note, ack_url]),
-`resolved_body_params` ([headline]), `quick_reply_buttons` (true), `api_version` (v21.0).
-Empty values are sent as `-` because WhatsApp rejects empty parameters.
+`resolved_body_params` ([headline]), `quick_reply_buttons` (true), `api_version` (v25.0;
+leave it unset so upgrades move it before Meta retires a version, and `pagerlite check`
+warns when it is pinned to an older one).
+Empty values are sent as `-` because WhatsApp rejects empty parameters. WhatsApp caps a
+template body at 1024 characters, so pagerlite keeps the parameters to 900 together
+(never cutting the ack link); keep the template's own text under about 120 characters.
 1. Create a Meta app with WhatsApp, register the sending number, complete business
    verification if Meta asks for it.
 2. Create and get approved a **Utility** template named as in `template`, e.g. body

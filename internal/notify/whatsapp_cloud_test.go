@@ -27,7 +27,7 @@ func TestWhatsAppCloudFactoryErrors(t *testing.T) {
 		{"phone_number_id: '1'\ntemplate: t", "access_token is required"},
 		{"phone_number_id: '1'\naccess_token: x", "template is required"},
 		{"phone_number_id: abc\naccess_token: x\ntemplate: t", "phone_number_id must be the numeric id"},
-		{waBaseYAML + "api_version: '21'", "api_version must look like v21.0"},
+		{waBaseYAML + "api_version: '21'", "api_version must look like v25.0"},
 		{"phone_number_id: '1'\naccess_token: x\ntemplate: Bad-Name", "template must be a template name"},
 		{waBaseYAML + "resolved_template: 'x y'", "resolved_template must be a template name"},
 		{waBaseYAML + "body_params: [headline, title]", "body_params[1]"},
@@ -58,7 +58,7 @@ func TestWhatsAppCloudSend(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := f.last(t)
-	if r.Method != http.MethodPost || r.Path != "/v21.0/1234567890/messages" {
+	if r.Method != http.MethodPost || r.Path != "/v25.0/1234567890/messages" {
 		t.Errorf("request %s %s", r.Method, r.Path)
 	}
 	if r.Header.Get("Authorization") != "Bearer secret-wa" || r.Header.Get("Content-Type") != "application/json" {
