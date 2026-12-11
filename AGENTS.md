@@ -1,7 +1,7 @@
 # AGENTS.md: pagerlite for coding agents
 
 This is the single entry point for AI coding agents (Claude Code, Codex, Cursor, Copilot…).
-Humans start at [README.md](README.md). `CLAUDE.md` and `AGENT.md` point here.
+Humans start at [README.md](README.md). `CLAUDE.md` points here.
 
 ## What this repo is
 
@@ -47,6 +47,7 @@ pager.example.yaml    fully commented config; must always pass `pagerlite check`
 .env.example          every secret the example config references
 CHANGELOG.md          every release; its sections become the release notes
 RELEASING.md          versions, branches, supported lines, how to cut a release
+SECURITY.md           how to report a vulnerability privately; what counts
 scripts/              release-meta.sh (what a tag publishes), release-notes.sh, their tests
 .github/workflows/    ci.yml (tests, live drill, Docker build), release.yml (tag → GitHub release + GHCR image)
 ```

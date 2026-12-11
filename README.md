@@ -210,6 +210,8 @@ All under `/api`, with `Authorization: Bearer <server.api_tokens entry>`. Respon
 - Put the database on an encrypted disk (default on most cloud volumes) and keep
   `pager.yaml`/`.env` readable only by the service user.
 
+Found a vulnerability? Report it privately as described in [SECURITY.md](SECURITY.md).
+
 ## Limits and honest caveats
 
 - One process, one instance. Use the watchdog URL so its own failure is noticed.

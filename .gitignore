@@ -16,3 +16,6 @@
 coverage.out
 .DS_Store
 .idea/
+
+# maintainer notes, local only
+/1.0-CHECKLIST.md
