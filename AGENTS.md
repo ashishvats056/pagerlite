@@ -14,6 +14,7 @@ providers. Nothing is hosted by us.
 | Task | Read | Then |
 |---|---|---|
 | **Set pagerlite up for an org** | [SETUP.md](SETUP.md) | follow its phases in order; each ends with a check |
+| Understand how it works | [ARCHITECTURE.md](ARCHITECTURE.md) (plain-words tour), [FAQ.md](FAQ.md) | then DESIGN.md for the decisions |
 | Change behaviour / fix a bug | [DESIGN.md](DESIGN.md), the package's top comment | code + tests + docs (see rules below) |
 | Add a notification provider | `internal/notify/notify.go`, one existing provider (`slack.go` is the smallest) | new `<type>.go` + `_test.go`, register in `init()`, document keys |
 | Add a monitoring-tool preset | `internal/ingest/mapper.go` (mapping spec), any `presets/*.yaml` | new `presets/<type>.yaml` + firing/resolved samples in `testdata/` + test |
@@ -80,7 +81,7 @@ when it changes what the drill expects, update `internal/drill` in the same chan
 1. **Docs are part of every change.** If you add or rename a config key, channel type,
    preset, CLI command, API route or behaviour, update in the same change:
    `README.md` (humans), `SETUP.md` (setup playbook), `pager.example.yaml` + `.env.example`
-   (if config), `DESIGN.md` (if architecture or a decision changes), and this file (if the
+   (if config), `DESIGN.md`, `ARCHITECTURE.md` and `FAQ.md` (if architecture or a decision changes), and this file (if the
    map or a rule changes). `cmd/pagerlite/main_test.go` fails when a channel type, preset,
    CLI command or config key is missing from the docs or `pager.example.yaml`, and when
    `pager.example.yaml` stops passing check.

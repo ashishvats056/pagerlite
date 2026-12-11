@@ -295,7 +295,9 @@ make lint    # go vet + gofmt
 make drill   # live drill, about four minutes (below)
 ```
 
-See [`DESIGN.md`](DESIGN.md) for the design and the decisions behind it.
+New to the code? [`ARCHITECTURE.md`](ARCHITECTURE.md) walks through how it works in
+plain words, and [`FAQ.md`](FAQ.md) answers common questions from freshers to principal
+engineers. See [`DESIGN.md`](DESIGN.md) for the design and the decisions behind it.
 
 ### Live drill
 
