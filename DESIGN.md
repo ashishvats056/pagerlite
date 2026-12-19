@@ -123,6 +123,7 @@ monitoring tool ──POST /hooks/{integration}/{token}──► ingest parser (
 | Per-person bundling (30 s default) | alert storms become one call/message, not dozens |
 | Rate cap delays, never drops | a cap must not cause a missed page |
 | SQLite WAL with `synchronous=FULL` | a 2xx promises the alert is stored; NORMAL can lose the last commits in a power cut |
+| Over 500 alerts in one request: handle 500, page once about the firing rest | sources such as Alertmanager do not retry a 4xx, so rejecting the request would page nobody |
 | Last route must be a catch-all | no alert can be silently unrouted |
 | Ack link GET renders only; POST acts | chat apps prefetch links |
 | Ack link: ack is repeatable, resolve spends it; 72 h expiry | the link in the message keeps working for resolve, and a double tap is harmless; acking twice changes nothing |

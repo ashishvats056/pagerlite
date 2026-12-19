@@ -55,9 +55,11 @@ package ingest
 // Dedup: if dedup_key is unset or evaluates empty, the key is the hex of the
 // first 16 bytes of sha256(integration name + "\x00" + title).
 //
-// Limits: at most 500 events per request; title 300 runes, summary 2000,
-// 50 labels of at most 500 runes each, 10 links. Error messages name fields
-// and paths only, never payload content.
+// Limits: at most 500 events per request (beyond that, the first 500 are
+// handled and, if any of the rest is firing, one extra event pages about
+// them, see overflowEvent); title 300 runes, summary 2000, 50 labels of at
+// most 500 runes each, 10 links. Error messages name fields and paths only,
+// never payload content.
 
 import (
 	"encoding/json"
@@ -100,28 +102,49 @@ func (p *mapper) Parse(body []byte, _ http.Header) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	events := make([]model.Event, 0, len(items))
-	for i, item := range items {
+	handled, rest := items[:min(len(items), maxItems)], items[min(len(items), maxItems):]
+	events := make([]model.Event, 0, len(handled)+1)
+	for i, item := range handled {
 		ev, err := p.event(item, root)
 		if err != nil {
 			return Result{}, fmt.Errorf("item %d: %w", i, err)
 		}
 		events = append(events, ev)
 	}
+	if ev, ok := p.overflow(rest, root, len(items)); ok { // never drop firing alerts silently
+		events = append(events, ev)
+	}
 	return Result{Events: events}, nil
 }
 
-// items returns the elements to turn into events.
+// overflow looks at the items beyond maxItems only for their status and
+// severity: when any of them is firing, it returns one event that pages
+// about them at their highest severity (see overflowEvent).
+func (p *mapper) overflow(rest []any, root any, total int) (model.Event, bool) {
+	firing, sev := 0, model.SeverityError
+	for _, item := range rest {
+		if p.m.actionOf(stringify(p.m.status.raw(item, root))) != model.ActionTrigger {
+			continue
+		}
+		firing++
+		if p.m.severityOf(stringify(p.m.severity.raw(item, root))) == model.SeverityCritical {
+			sev = model.SeverityCritical
+		}
+	}
+	if firing == 0 {
+		return model.Event{}, false
+	}
+	return overflowEvent(p.name, p.source, total, firing, sev), true
+}
+
+// items returns the elements to turn into events (all of them; Parse
+// applies the per-request limit).
 func (p *mapper) items(root any) ([]any, error) {
 	if p.m.items == nil {
-		list, isList := root.([]any)
-		if !isList {
-			return []any{root}, nil
+		if list, isList := root.([]any); isList { // a top-level array is one event per element
+			return list, nil
 		}
-		if len(list) > maxItems { // a top-level array is one event per element
-			return nil, fmt.Errorf("mapping items: %d events in one request, the limit is %d", len(list), maxItems)
-		}
-		return list, nil
+		return []any{root}, nil
 	}
 	// Evaluated directly (not via raw) so an empty array is zero events
 	// while a missing path is reported as a misconfiguration.
@@ -132,9 +155,6 @@ func (p *mapper) items(root any) ([]any, error) {
 	list, ok := v.([]any)
 	if !ok {
 		return nil, fmt.Errorf("mapping items: value is not an array")
-	}
-	if len(list) > maxItems {
-		return nil, fmt.Errorf("mapping items: %d events in one request, the limit is %d", len(list), maxItems)
 	}
 	return list, nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -358,5 +359,33 @@ func TestLimiterRefills(t *testing.T) {
 	l.sweep(now)
 	if len(l.buckets) != 0 {
 		t.Fatal("sweep should drop idle buckets")
+	}
+}
+
+// An alert storm over the per-request limit is accepted (2xx, so the source
+// does not drop or endlessly retry it): the first 500 alerts open incidents
+// and one more incident says how many were left out.
+func TestAlertStormOverLimitIsAccepted(t *testing.T) {
+	e := setup(t)
+	var items []string
+	for i := range 503 {
+		items = append(items, fmt.Sprintf(`{"dedup_key":"k%d","title":"alert %d"}`, i, i))
+	}
+	code, body := e.do("POST", "/hooks/app/"+hookToken, "["+strings.Join(items, ",")+"]", nil)
+	if code != http.StatusAccepted {
+		t.Fatalf("status %d: %s", code, body)
+	}
+	var resp struct {
+		Data []engine.Outcome `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(body), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Data) != 501 {
+		t.Fatalf("got %d outcomes, want 500 alerts + 1 overflow", len(resp.Data))
+	}
+	inc, err := e.eng.Store().Incident(context.Background(), resp.Data[500].IncidentID)
+	if err != nil || !strings.HasPrefix(inc.Title, "3 firing alerts from app were not processed") {
+		t.Fatalf("overflow incident = %+v (%v)", inc, err)
 	}
 }
