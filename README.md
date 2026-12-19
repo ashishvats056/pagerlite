@@ -228,6 +228,11 @@ Found a vulnerability? Report it privately as described in [SECURITY.md](SECURIT
   secrets: `${ENV}` values come from the process environment, so a changed `.env` needs a
   restart. The log names any setting that is waiting for a restart.
 - `exec` and `http` channel timeouts are at most 25 s; start long work in the background.
+- One webhook request handles at most 500 alerts. A bigger one pages the first 500 and one
+  more incident for the firing alerts left out, at their highest severity (label
+  `pagerlite: overflow`). Resolves left out are skipped; their incidents stay open. A body
+  over 1 MiB is refused (413), which Alertmanager does not retry: keep groups small with
+  `group_by`.
 - Some failures (carrier filtering, unanswered calls) only show up later, not as API
   errors; the next notify step covers them. Always include a call step for critical alerts.
 - CloudWatch: SNS message signatures are not verified; the URL token is the authentication.

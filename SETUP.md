@@ -345,8 +345,11 @@ Value expressions: dotted paths (`a.b.0.c`, numbers index arrays); `^.x` reads f
 top of the body; `x|y|'text'` tries each in turn; `'text'` is a literal; anything with
 `{{` is a Go template over `.item` and `.root` with helpers `lower`, `upper`,
 `default "x" .v` and `get .item "a.b"` (safe lookup). Overriding a preset: each key you
-set replaces the preset's key entirely. Limits per request: 500 alerts; title 300
-characters, summary 2000, 50 labels, 10 links. Only JSON bodies are accepted.
+set replaces the preset's key entirely. Limits per request: 1 MiB of JSON (only JSON
+bodies are accepted; a bigger body is refused with 413) and 500 alerts (a larger request
+pages the first 500, plus one incident for the firing alerts left out, at their highest
+severity, labelled `pagerlite: overflow` for routing); title 300 characters, summary
+2000, 50 labels, 10 links.
 
 Check, per tool: the test alert creates an incident
 (`curl -H "Authorization: Bearer $PAGER_API_TOKEN" https://<host>/api/incidents`), the

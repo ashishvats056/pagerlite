@@ -134,6 +134,33 @@ func addLink(links []string, raw string) []string {
 	return append(links, raw)
 }
 
+// overflowKey is the dedup key of the overflow event, so repeated storms
+// from one integration bump one open incident instead of opening many.
+const overflowKey = "pagerlite:overflow"
+
+// overflowEvent stands for the items of one request beyond maxItems. They
+// are not processed, but a source such as Alertmanager does not retry a
+// 4xx, so rejecting the whole request would page nobody at all. Instead
+// the first maxItems are handled, and this event pages about the firing
+// alerts left out, at their highest severity (at least error). Left-out
+// resolves are not paged about: their incidents stay open until resolved.
+func overflowEvent(integration, source string, total, firing int, sev model.Severity) model.Event {
+	return model.Event{
+		Integration: integration,
+		Source:      source,
+		DedupKey:    overflowKey,
+		Action:      model.ActionTrigger,
+		Severity:    sev,
+		Title: oneLine(clean(fmt.Sprintf("%d firing alerts from %s were not processed (one request "+
+			"carried %d, the limit is %d)", firing, integration, total, maxItems), maxTitleRunes)),
+		Summary: fmt.Sprintf("pagerlite handled the first %d alerts of the request and left out the "+
+			"rest. Check the monitoring tool for them, and send smaller groups (for Alertmanager, "+
+			"group_by more labels). Resolve this incident by hand; it opens again while requests "+
+			"stay too large.", maxItems),
+		Labels: map[string]string{"pagerlite": "overflow"},
+	}
+}
+
 // finish fills the fields every event must have so it passes Validate:
 // a dedup key, and a title on trigger events (an alert without a usable
 // title still pages, with a placeholder).

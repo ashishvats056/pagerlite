@@ -11,6 +11,8 @@
 #
 # One request carries a group of alerts; each element of "alerts" becomes
 # its own event with its own status ("firing" / "resolved") and fingerprint.
+# A group of more than 500 alerts pages the first 500 plus one incident for
+# the firing alerts left out; split such groups with a finer group_by.
 # Put a "severity" label (critical|warning|info) and "summary" /
 # "description" annotations on your alert rules for the best result.
 items: alerts

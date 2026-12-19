@@ -177,10 +177,6 @@ func TestLimits(t *testing.T) {
 }
 
 func TestParseErrors(t *testing.T) {
-	var items []string
-	for i := 0; i <= maxItems; i++ {
-		items = append(items, `{"t":"x"}`)
-	}
 	tests := []struct {
 		name, body, want string
 		mapping          map[string]any
@@ -190,7 +186,6 @@ func TestParseErrors(t *testing.T) {
 		{"empty body", ``, "not valid JSON", nil},
 		{"trailing data", `{"t":"x"} {"t":"y"}`, "data after the JSON value", nil},
 		{"scalar body", `"secret-value"`, "JSON object or array", nil},
-		{"too many items", `{"a":[` + strings.Join(items, ",") + `]}`, "limit is 500", map[string]any{"items": "a"}},
 		{"items not array", `{"a":{"secret":1}}`, "not an array", map[string]any{"items": "a"}},
 		{"items missing", `{"b":[]}`, "path not found", map[string]any{"items": "a"}},
 	}
@@ -290,5 +285,79 @@ func TestOddShapesStillPage(t *testing.T) {
 	b, _ := parseMapped(t, map[string]any{"title": "title"}, `{"msg":"cpu hot"}`)
 	if a[0].DedupKey == b[0].DedupKey {
 		t.Fatal("two different untitled alerts must not share a dedup key")
+	}
+}
+
+// A request over the item limit is not rejected (Alertmanager does not
+// retry a 4xx, so nobody would be paged): the first maxItems become events
+// and one more event pages about the firing alerts left out, at their
+// highest severity.
+func TestTooManyItemsPagesOverflow(t *testing.T) {
+	// items 0..maxItems+6 are warnings, except one critical beyond the limit
+	// and one resolve beyond the limit (not counted as firing).
+	var items []string
+	for i := range maxItems + 7 {
+		sev, status := "warning", "firing"
+		switch i {
+		case maxItems + 2:
+			sev = "critical"
+		case maxItems + 4:
+			status = "resolved"
+		}
+		items = append(items, fmt.Sprintf(`{"k":"a%d","t":"alert %d","s":%q,"st":%q}`, i, i, sev, status))
+	}
+	list := "[" + strings.Join(items, ",") + "]"
+	mapping := map[string]any{"title": "t", "dedup_key": "k", "severity": "s", "status": "st",
+		"resolved_values": []any{"resolved"}}
+	for name, tc := range map[string]struct {
+		body    string
+		mapping map[string]any
+	}{
+		"items path":      {`{"a":` + list + `}`, map[string]any{"items": "a"}},
+		"top-level array": {list, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := maps.Clone(mapping)
+			maps.Copy(m, tc.mapping)
+			evs, err := parseMapped(t, m, tc.body)
+			if err != nil {
+				t.Fatalf("Parse: %v", err)
+			}
+			if len(evs) != maxItems+1 {
+				t.Fatalf("got %d events, want %d (%d handled + 1 overflow)", len(evs), maxItems+1, maxItems)
+			}
+			if evs[maxItems-1].DedupKey != fmt.Sprintf("a%d", maxItems-1) {
+				t.Errorf("last handled event = %q, want the first %d in order", evs[maxItems-1].DedupKey, maxItems)
+			}
+			ov := evs[maxItems]
+			if ov.DedupKey != overflowKey || ov.Action != model.ActionTrigger || ov.Severity != model.SeverityCritical ||
+				ov.Integration != "custom" || ov.Labels["pagerlite"] != "overflow" {
+				t.Errorf("overflow event = %+v", ov)
+			}
+			if !strings.HasPrefix(ov.Title, "6 firing alerts from custom were not processed (one request carried 507") {
+				t.Errorf("overflow title = %q", ov.Title)
+			}
+			if err := ov.Validate(); err != nil {
+				t.Errorf("overflow event invalid: %v", err)
+			}
+		})
+	}
+}
+
+// Left-out alerts that are all resolves do not page; left-out warnings page
+// at error, the overflow's lowest severity.
+func TestOverflowSeverityAndResolves(t *testing.T) {
+	body := func(extra string) string {
+		return `{"a":[` + strings.Repeat(`{"t":"x","s":"critical"},`, maxItems) + extra + `]}`
+	}
+	mapping := map[string]any{"title": "t", "items": "a", "severity": "s", "status": "st",
+		"resolved_values": []any{"resolved"}}
+	evs, err := parseMapped(t, mapping, body(`{"t":"y","st":"resolved"},{"t":"z","st":"resolved"}`))
+	if err != nil || len(evs) != maxItems {
+		t.Fatalf("only resolves left out: want %d events and no overflow, got %d (%v)", maxItems, len(evs), err)
+	}
+	evs, err = parseMapped(t, mapping, body(`{"t":"y","s":"warning"}`))
+	if err != nil || len(evs) != maxItems+1 || evs[maxItems].Severity != model.SeverityError {
+		t.Fatalf("left-out warning: want an overflow at error, got %d events (%v)", len(evs), err)
 	}
 }
