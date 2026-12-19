@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 
@@ -150,7 +151,7 @@ func TestDedupFallbackIsStable(t *testing.T) {
 
 func TestLimits(t *testing.T) {
 	var labels, links []string
-	for i := 0; i < 60; i++ {
+	for i := range 60 {
 		labels = append(labels, fmt.Sprintf(`"k%02d":"v"`, i))
 		links = append(links, fmt.Sprintf(`"https://e.example.com/%d"`, i))
 	}
@@ -196,9 +197,7 @@ func TestParseErrors(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			m := map[string]any{"title": "t"}
-			for k, v := range tc.mapping {
-				m[k] = v
-			}
+			maps.Copy(m, tc.mapping)
 			_, err := parseMapped(t, m, tc.body)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want %q", err, tc.want)

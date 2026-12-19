@@ -137,8 +137,7 @@ func is2xx(code int) bool { return code >= 200 && code < 300 }
 // Telegram bot token) never reach logs. The cause stays wrapped, so
 // errors.Is(err, context.Canceled) still works.
 func stripURL(err error) error {
-	var ue *url.Error
-	if errors.As(err, &ue) {
+	if ue, ok := errors.AsType[*url.Error](err); ok {
 		return ue.Err
 	}
 	return err

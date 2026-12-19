@@ -9,6 +9,7 @@ package oncall
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,8 +22,7 @@ func Who(s config.Schedule, t time.Time) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("timezone: %w", err)
 	}
-	for i := len(s.Overrides) - 1; i >= 0; i-- {
-		o := s.Overrides[i]
+	for _, o := range slices.Backward(s.Overrides) {
 		from, err1 := config.ParseLocalTime(o.From, loc)
 		to, err2 := config.ParseLocalTime(o.To, loc)
 		if err1 == nil && err2 == nil && !t.Before(from) && t.Before(to) {

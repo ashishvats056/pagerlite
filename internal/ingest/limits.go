@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"slices"
 	"strings"
 
 	"pagerlite/internal/model"
@@ -35,8 +36,7 @@ func decodeBody(body []byte) (any, error) {
 	dec.UseNumber()
 	var v any
 	if err := dec.Decode(&v); err != nil {
-		var se *json.SyntaxError
-		if errors.As(err, &se) {
+		if se, ok := errors.AsType[*json.SyntaxError](err); ok {
 			return nil, fmt.Errorf("body is not valid JSON (error at byte %d)", se.Offset)
 		}
 		return nil, errors.New("body is not valid JSON")
@@ -128,10 +128,8 @@ func addLink(links []string, raw string) []string {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return links
 	}
-	for _, l := range links {
-		if l == raw {
-			return links
-		}
+	if slices.Contains(links, raw) {
+		return links
 	}
 	return append(links, raw)
 }

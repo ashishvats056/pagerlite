@@ -172,7 +172,7 @@ func TestExampleShowsEveryKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	example := string(b)
-	for _, key := range yamlKeys(reflect.TypeOf(config.Config{}), map[reflect.Type]bool{}) {
+	for _, key := range yamlKeys(reflect.TypeFor[config.Config](), map[reflect.Type]bool{}) {
 		if !strings.Contains(example, key+":") {
 			t.Errorf("pager.example.yaml does not show the key %q", key)
 		}
@@ -189,8 +189,7 @@ func yamlKeys(typ reflect.Type, seen map[reflect.Type]bool) []string {
 	}
 	seen[typ] = true
 	var keys []string
-	for i := 0; i < typ.NumField(); i++ {
-		f := typ.Field(i)
+	for f := range typ.Fields() {
 		name, _, _ := strings.Cut(f.Tag.Get("yaml"), ",")
 		if name != "" {
 			keys = append(keys, name)

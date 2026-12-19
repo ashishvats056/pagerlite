@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"text/template"
@@ -129,10 +130,8 @@ func parseTerm(p string) (term, error) {
 		p = p[2:]
 	}
 	t.path = strings.Split(p, ".")
-	for _, seg := range t.path {
-		if seg == "" {
-			return term{}, errors.New("empty segment in path")
-		}
+	if slices.Contains(t.path, "") {
+		return term{}, errors.New("empty segment in path")
 	}
 	return t, nil
 }

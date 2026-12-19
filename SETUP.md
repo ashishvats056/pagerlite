@@ -51,7 +51,8 @@ use: the newest on the releases page unless the human prefers otherwise. Then fo
 "Install a pinned version" in README.md (Versions and upgrades). It installs into
 `/opt/pagerlite/versions/<version>/` and links `/usr/local/bin/pagerlite`.
 
-Option A2, build from source (needs Go 1.25+); check out the same version tag:
+Option A2, build from source (needs the Go version in that tag's `go.mod`: 1.27.5 or newer
+for current versions, which Go 1.21+ usually downloads by itself); check out the same version tag:
 
 ```bash
 git clone https://github.com/ashishvats056/pagerlite.git pagerlite && cd pagerlite

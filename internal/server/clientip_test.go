@@ -35,7 +35,7 @@ func TestClientIP(t *testing.T) {
 
 func TestLimiterHardCap(t *testing.T) {
 	l := newLimiter(1, 1)
-	for i := 0; i < maxBuckets+5; i++ {
+	for i := range maxBuckets + 5 {
 		l.allow(string(rune(i)) + "k")
 	}
 	if len(l.buckets) > maxBuckets {

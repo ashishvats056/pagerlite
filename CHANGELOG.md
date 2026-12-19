@@ -13,6 +13,8 @@ schema, behaviour), Added, Changed, Fixed, Security.
 ## [Unreleased]
 
 ### Upgrade notes
+- Building from source now needs Go 1.27.5 or newer (Go 1.21+ usually downloads it by
+  itself, unless `GOTOOLCHAIN=local` is set). Release binaries and images need nothing new.
 - New Relic: priority `HIGH` now maps to `warning` instead of `error` (New Relic uses HIGH
   for warning thresholds). Check routes that match `severity: [error]` for New Relic.
 - Exotel calls: `time_limit` is now `max_call_length` and `time_out` is now `ring_timeout`.
@@ -37,6 +39,10 @@ schema, behaviour), Added, Changed, Fixed, Security.
   warning, not critical.
 - UptimeRobot: SSL and domain expiry alerts open their own incident instead of merging
   into the monitor's down/up incident; setup steps now point at Integrations → Webhook.
+
+### Security
+- Built with Go 1.27.5 (was 1.25.3, a line that no longer gets security fixes) and
+  modernc.org/sqlite 1.64.0 (was 1.34.5). CI now runs govulncheck on every push.
 
 ## [0.1.2] - 2026-12-11
 

@@ -60,7 +60,7 @@ func TestBuildEmailHeaders(t *testing.T) {
 	if !strings.HasPrefix(body, "line1\r\nline2 ") {
 		t.Errorf("body = %q", body)
 	}
-	for _, line := range strings.Split(body, "\r\n") {
+	for line := range strings.SplitSeq(body, "\r\n") {
 		if len(line) > 76 {
 			t.Errorf("body line too long (%d)", len(line))
 		}

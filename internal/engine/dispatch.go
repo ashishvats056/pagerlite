@@ -73,9 +73,7 @@ func (e *Engine) startSends(ctx context.Context, user string, groups []group, no
 		return err
 	}
 	sendCtx := context.WithoutCancel(ctx) // finish sends already started on shutdown
-	e.sending.Add(1)
-	go func() {
-		defer e.sending.Done()
+	e.sending.Go(func() {
 		defer e.release(user)
 		e.sendSem <- struct{}{}
 		defer func() { <-e.sendSem }()
@@ -84,7 +82,7 @@ func (e *Engine) startSends(ctx context.Context, user string, groups []group, no
 				e.log.Error("send group", "user", g.user, "channel", g.channel, "err", err)
 			}
 		}
-	}()
+	})
 	return nil
 }
 

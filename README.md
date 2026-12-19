@@ -295,6 +295,7 @@ version each binary uses.
 make test    # go test -race ./...
 make cover   # coverage summary
 make lint    # go vet + gofmt
+make vuln    # govulncheck: known vulnerabilities in Go and dependencies
 make drill   # live drill, about four minutes (below)
 ```
 

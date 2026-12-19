@@ -35,14 +35,14 @@ func TestLogLinesKeepTheirLevel(t *testing.T) {
 	var buf syncBuffer
 	h.e.log = slog.New(slog.NewJSONHandler(&buf, nil))
 	h.trigger("k1", map[string]string{"team": "unreachable"})
-	for i := 0; i < 4; i++ {
+	for range 4 {
 		h.tick(0) // pages fail, level 1 gives up, level 2 starts
 	}
 	out := buf.String()
 	if !strings.Contains(out, "escalating") {
 		t.Fatalf("setup: expected an escalation in the log:\n%s", out)
 	}
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(out), "\n") {
 		for _, key := range []string{`"level":`, `"time":`, `"msg":`} {
 			if n := strings.Count(line, key); n != 1 {
 				t.Errorf("%s appears %d times in: %s", key, n, line)
@@ -139,7 +139,7 @@ func TestUnreachableDoesNotExhaustPasses(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
 	h.trigger("k1", map[string]string{"team": "looping"}) // carl has no phone
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		h.tick(time.Second)
 	}
 	inc, _ := h.e.Store().Incident(ctx, 1)

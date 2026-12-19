@@ -9,7 +9,7 @@ DIST_FILES := README.md SETUP.md CHANGELOG.md LICENSE pager.example.yaml .env.ex
 # the server. GNU tar (CI) and bsdtar (macOS) spell this differently.
 TAR_OWNER := $(shell tar --version 2>/dev/null | grep -q GNU && echo "--owner=0 --group=0 --numeric-owner" || echo "--uid 0 --gid 0 --numeric-owner")
 
-.PHONY: build test drill cover lint docker release release-test clean
+.PHONY: build test drill cover lint vuln docker release release-test clean
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/pagerlite ./cmd/pagerlite
@@ -28,6 +28,12 @@ cover:
 lint:
 	go vet ./...
 	test -z "$$(gofmt -l .)"
+
+# Known vulnerabilities in the Go toolchain and dependencies that this code
+# actually calls. The tool is pinned, but its database is not: when a new
+# advisory affects us this fails until go.mod (Go or a dependency) is bumped.
+vuln:
+	go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
 docker:
 	docker build --build-arg VERSION=$(VERSION) -t pagerlite:$(VERSION) .

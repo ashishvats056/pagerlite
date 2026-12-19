@@ -102,8 +102,7 @@ func (e *execChannel) Send(ctx context.Context, to Recipient, msg Message) error
 	case ctx.Err() != nil:
 		return fmt.Errorf("exec: killed: %w", ctx.Err())
 	}
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 		detail := redactDigits(OneLine(stderr.String(), 0))
 		if detail == "" {
 			return fmt.Errorf("exec: exit code %d", exitErr.ExitCode())

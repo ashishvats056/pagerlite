@@ -64,6 +64,7 @@ make test       # go test -race ./...
 make drill      # live drill: bin/pagerlite vs mock Twilio + WhatsApp (~4 min; make test skips it)
 make cover      # coverage summary
 make lint       # go vet + gofmt check
+make vuln       # govulncheck (CI runs it on every push; a new advisory fails it until go.mod is bumped)
 make release-test  # tests for the release scripts
 make release VERSION=v0.1.0  # dist/: archives per platform + SHA256SUMS (needs a clean dist/)
 bin/pagerlite check -config pager.example.yaml   # needs the .env.example names set

@@ -50,8 +50,7 @@ func splitYAMLError(err error) []string {
 	if err == nil {
 		return nil
 	}
-	var te *yaml.TypeError
-	if errors.As(err, &te) {
+	if te, ok := errors.AsType[*yaml.TypeError](err); ok {
 		return te.Errors
 	}
 	return []string{strings.TrimPrefix(err.Error(), "yaml: ")}

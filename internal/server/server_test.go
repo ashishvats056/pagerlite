@@ -196,7 +196,7 @@ func TestHealthAndHooks(t *testing.T) {
 func TestFailedAuthIsRateLimited(t *testing.T) {
 	e := setup(t)
 	last := 0
-	for i := 0; i < 12; i++ {
+	for range 12 {
 		last, _ = e.do("POST", "/hooks/app/guess-xxxxxxxxxxxxxxxxxxxxxx", alert, nil)
 	}
 	if last != 429 {

@@ -255,8 +255,7 @@ func ConfirmSubscription(ctx context.Context, client *http.Client, rawURL string
 	}
 	resp, err := c.Do(req)
 	if err != nil {
-		var ue *url.Error
-		if errors.As(err, &ue) { // drop the URL: its query holds the token
+		if ue, ok := errors.AsType[*url.Error](err); ok { // drop the URL: its query holds the token
 			err = ue.Err
 		}
 		return fmt.Errorf("cloudwatch: confirm subscription: %w", err)

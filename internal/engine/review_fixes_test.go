@@ -90,7 +90,7 @@ func TestEscalatesBeyondFiveHundred(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
 	h.e.log = slog.New(slog.NewTextHandler(io.Discard, nil))
-	for i := 0; i < 505; i++ {
+	for i := range 505 {
 		h.trigger(string(rune('a'+i%26))+time.Duration(i).String(), nil)
 	}
 	h.tick(0)

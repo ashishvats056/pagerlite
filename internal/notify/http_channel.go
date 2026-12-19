@@ -123,10 +123,9 @@ func (s *httpSettings) applyDefaults() error {
 // pinURL checks that template actions appear only after the host and
 // returns the fixed scheme+host and the parsed URL template.
 func pinURL(raw string) (*url.URL, *template.Template, error) {
-	if i := strings.Index(raw, "{{"); i >= 0 {
-		pre := raw[:i]
-		s := strings.Index(pre, "://")
-		if s < 0 || !strings.ContainsAny(pre[s+3:], "/?#") {
+	if pre, _, ok := strings.Cut(raw, "{{"); ok {
+		_, after, ok := strings.Cut(pre, "://")
+		if !ok || !strings.ContainsAny(after, "/?#") {
 			return nil, nil, errors.New("url: template actions are only allowed in the path and query, not the scheme or host")
 		}
 	}

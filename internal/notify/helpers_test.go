@@ -72,7 +72,7 @@ func recipient() Recipient {
 func message(n int, kind Kind) Message {
 	m := Message{Kind: kind, AckURL: testAckURL, AckToken: testToken}
 	titles := []string{"DB down", "API 5xx", "Disk full", "Queue stuck", "Cert expiry"}
-	for i := 0; i < n; i++ {
+	for i := range n {
 		m.Items = append(m.Items, Item{
 			IncidentID: int64(i + 1),
 			Title:      titles[i%len(titles)],
