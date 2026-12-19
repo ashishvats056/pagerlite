@@ -161,3 +161,45 @@ func TestRegress_NegativeEscalateAfterRejected(t *testing.T) {
 		t.Fatal("escalate_after: -5m passed validation")
 	}
 }
+
+// Someone acks an incident after its escalation ran out. The alert firing
+// again soon after must not undo that ack and page everyone from level 1;
+// it re-fires only once the ack is older than ack_timeout, like any ack.
+func TestRegress_AckAfterExhaustionStands(t *testing.T) {
+	h := regressHarness(t, "0s")
+	ctx := context.Background()
+	h.fire("db-down", "DB down")
+	h.step(0)
+	h.step(61 * time.Second) // level 2
+	h.step(61 * time.Second) // exhausted
+	inc, err := h.e.store.OpenByKey(ctx, "gen", "db-down")
+	if err != nil || !inc.Exhausted {
+		t.Fatalf("setup: want an exhausted incident, got %+v (%v)", inc, err)
+	}
+	if n, err := h.e.Acknowledge(ctx, []int64{inc.ID}, "alice"); err != nil || n != 1 {
+		t.Fatalf("ack: changed %d, err %v", n, err)
+	}
+	before := len(h.sent)
+	h.step(10 * time.Minute)
+	h.fire("db-down", "DB down")
+	h.step(0)
+	h.step(5 * time.Second)
+	cur, err := h.e.store.OpenByKey(ctx, "gen", "db-down")
+	if err != nil || cur.ID != inc.ID || cur.Status != model.StatusAcknowledged {
+		t.Fatalf("ack undone: open incident %+v (%v), want #%d still acknowledged", cur, err, inc.ID)
+	}
+	if len(h.sent) != before {
+		t.Fatalf("paged %d more times 10 minutes after the ack", len(h.sent)-before)
+	}
+
+	h.step(4 * time.Hour) // past the default ack_timeout
+	h.fire("db-down", "DB down")
+	h.step(0)
+	h.step(5 * time.Second)
+	if len(h.sent) == before {
+		t.Fatal("an ack older than ack_timeout must let the alert page again")
+	}
+	if next, err := h.e.store.OpenByKey(ctx, "gen", "db-down"); err != nil || next.ID == inc.ID {
+		t.Fatalf("want a new incident after ack_timeout, got %+v (%v)", next, err)
+	}
+}
