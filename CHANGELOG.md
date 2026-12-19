@@ -28,6 +28,8 @@ schema, behaviour), Added, Changed, Fixed, Security.
 - Sentry: alerts from an Internal Integration's alert rule action, besides the legacy
   WebHooks plugin.
 - `pagerlite check` warns when a channel uses a renamed key.
+- SETUP.md: how to keep webhook, ack-link and callback tokens out of a reverse proxy's
+  access logs (nginx, Caddy).
 - [SECURITY.md](https://github.com/ashishvats056/pagerlite/blob/master/SECURITY.md): how
   to report a vulnerability privately.
 

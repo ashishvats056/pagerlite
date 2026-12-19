@@ -74,6 +74,26 @@ client IP to a header, set `server.client_ip_header` (e.g. `X-Forwarded-For`); p
 uses that header's **last** value. Only do this when `:8080` is reachable solely through the
 proxy (bind `listen: 127.0.0.1:8080` or firewall it), otherwise clients can forge it.
 
+Proxy access logs: webhook URLs (`/hooks/…`), ack links (`/a/…`) and provider callbacks
+(`/cb/…`) carry secret tokens in the path or query. A proxy's access log records the full
+URL, so anyone who can read it could send alerts or acknowledge and resolve incidents.
+Leave those paths out of it (pagerlite already logs each request, without the token). With
+nginx, keep your `location` blocks as they are and filter the log instead:
+
+```nginx
+# http level ($request_uri, not $uri: it stays the same after an error_page redirect)
+map $request_uri $pager_loggable { ~^/(hooks|a|cb)/ 0; default 1; }
+# then add if=$pager_loggable to every access_log line that covers this site
+# (http, server or location level), for example:
+access_log /var/log/nginx/access.log combined if=$pager_loggable;
+```
+
+Caddy logs no requests unless the site has a `log` directive; if it does, add
+`@tokens path /hooks/* /a/* /cb/*` and `log_skip @tokens` (`skip_log` before Caddy 2.8).
+For Traefik, a cloud load balancer or Cloudflare, keep request logging off for this host,
+or limit who can read it. Proxy error logs also show the URL when pagerlite is down, so
+limit who can read those too.
+
 Check: `curl -s https://<host>/healthz` will return `ok` once Phase 4 starts the service.
 
 ---

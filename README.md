@@ -196,7 +196,8 @@ All under `/api`, with `Authorization: Bearer <server.api_tokens entry>`. Respon
 
 - Webhook URLs carry a per-integration random token (most monitoring tools cannot set
   headers). List several tokens to rotate without downtime. Wrong tokens get 404 and
-  repeated guessing is rate-limited.
+  repeated guessing is rate-limited. Keep these URLs (and ack links and callbacks) out of
+  your proxy's access logs; [SETUP.md](SETUP.md) shows how for nginx and Caddy.
 - Twilio and Meta callbacks are signature-checked against `server.public_url`. Exotel
   does not sign requests, so its callback URL carries an unguessable single-use token.
 - Ack links: 256-bit random, stored hashed, expire (`ack_link_ttl`, 72 h). Acknowledge can
