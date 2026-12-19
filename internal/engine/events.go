@@ -56,12 +56,12 @@ func (e *Engine) Handle(ctx context.Context, ev model.Event) (Outcome, error) {
 
 // shouldRefire decides whether an alert firing again replaces its open
 // incident with a new one that pages from the start: when nobody answered
-// the whole escalation, when the severity went up, or when an ack is older
-// than ackTimeout (0 = acks never expire).
+// the whole escalation (and nobody has acked it since), when the severity
+// went up, or when an ack is older than ackTimeout (0 = acks never expire).
 func (e *Engine) shouldRefire(ackTimeout time.Duration, old store.Incident, ev model.Event, now time.Time) bool {
 	var why string
 	switch {
-	case old.Exhausted:
+	case old.Exhausted && old.Status == model.StatusTriggered: // an ack after exhaustion stands
 		why = "escalation was exhausted"
 	case severityRank(ev.Severity) > severityRank(old.Severity):
 		why = "severity went up"

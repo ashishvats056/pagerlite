@@ -32,6 +32,8 @@ schema, behaviour), Added, Changed, Fixed, Security.
   to report a vulnerability privately.
 
 ### Fixed
+- An incident acknowledged after its escalation ran out no longer reopens and pages
+  everyone again when the alert fires again; it follows `ack_timeout` like any other ack.
 - CloudWatch: one contributor recovering no longer resolves the incident while other
   contributors of the same alarm are still in ALARM.
 - Exotel calls: `max_call_length` above Exotel's 4-hour maximum is rejected at startup.

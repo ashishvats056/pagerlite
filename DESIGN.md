@@ -92,9 +92,9 @@ monitoring tool ──POST /hooks/{integration}/{token}──► ingest parser (
   one short resolved notice per person, on the first message channel that reached them
   (never calls), plus one per Slack channel.
 - **re-firing**: an alert that fires again while its incident is open is deduplicated,
-  unless the incident is exhausted, the new severity is higher, or it was acked more than
-  `ack_timeout` ago. Then the old incident closes (`resolved_by: pagerlite:refired`) and a
-  new one pages from the start.
+  unless the incident is exhausted (and still unacknowledged), the new severity is
+  higher, or it was acked more than `ack_timeout` ago. Then the old incident closes
+  (`resolved_by: pagerlite:refired`) and a new one pages from the start.
 - **heartbeats**: no ping for `interval` → incident (one per missed period, so a manual
   resolve stays resolved until the next ping); next ping resolves it. After a restart an
   overdue heartbeat gets 2 minutes' grace, not a whole interval.

@@ -96,7 +96,7 @@ ack tokens, and used-up ack tokens older than that. Raw alert payloads are never
 A partial unique index on `incidents(integration, dedup_key) WHERE status !=
 'resolved'`. A second trigger for an open key only increases `event_count`. An alert
 that fires again opens a *new* incident only if:
-- the incident was exhausted,
+- the incident was exhausted and nobody has acked it since,
 - the new severity is higher, or
 - it was acked more than `ack_timeout` ago.
 
