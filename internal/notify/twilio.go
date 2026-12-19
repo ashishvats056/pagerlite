@@ -123,13 +123,9 @@ func twilioSignature(authToken, fullURL string, form url.Values) string {
 }
 
 // externalURL is the URL the provider called: the public origin plus the
-// request URI. If public_url has a path prefix (https://x/pager) that the
-// proxy did not strip, the request URI already contains it.
+// request URI. public_url is only a scheme and host (config validation
+// rejects a path), so nothing else needs joining.
 func externalURL(publicURL, requestURI string) string {
-	pu, err := url.Parse(publicURL)
-	if err == nil && pu.Path != "" && pu.Path != "/" && strings.HasPrefix(requestURI, pu.Path+"/") {
-		return pu.Scheme + "://" + pu.Host + requestURI
-	}
 	return strings.TrimRight(publicURL, "/") + requestURI
 }
 

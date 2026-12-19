@@ -239,8 +239,8 @@ func TestTwilioCallParseCallback(t *testing.T) {
 func TestExternalURL(t *testing.T) {
 	tests := []struct{ public, uri, want string }{
 		{"https://p.example", "/cb/c/t?x=1", "https://p.example/cb/c/t?x=1"},
-		{"https://p.example/pager", "/cb/c/t", "https://p.example/pager/cb/c/t"},
-		{"https://p.example/pager", "/pager/cb/c/t", "https://p.example/pager/cb/c/t"},
+		{"https://p.example/", "/cb/c/t", "https://p.example/cb/c/t"},
+		{"https://p.example:8443", "/cb/c/t", "https://p.example:8443/cb/c/t"},
 	}
 	for _, tc := range tests {
 		if got := externalURL(tc.public, tc.uri); got != tc.want {

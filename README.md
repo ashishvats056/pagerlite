@@ -5,7 +5,7 @@ alerts to it; it works out who is on call and reaches them by **phone call,
 SMS, WhatsApp, Slack, email, or anything else with an API**, escalating until
 someone acknowledges.
 
-- **One static binary + one SQLite file.** A ~14 MB binary using about 20–25 MB of memory
+- **One static binary + one SQLite file.** A ~15 MB binary using about 20–25 MB of memory
   when idle. No Redis, queue or DB server.
 - **One YAML file** holds everything: people, rotations, escalation, routing, providers.
 - **Bring your own providers.** Twilio, Exotel, Meta WhatsApp Cloud, Slack and SMTP

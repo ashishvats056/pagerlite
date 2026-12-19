@@ -5,7 +5,7 @@ instance and brings its own monitoring tools and notification providers.
 
 ## Goals
 
-1. **Light**: one static Go binary (~14 MB) + one SQLite file, about 20–25 MB of memory when
+1. **Light**: one static Go binary (~15 MB) + one SQLite file, about 20–25 MB of memory when
    idle (measured). No Redis, queue or DB server.
 2. **Easy to understand**: one YAML file holds everything an org configures; small
    packages, each readable in one sitting; every package starts with a comment explaining it.
