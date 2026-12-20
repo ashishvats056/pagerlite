@@ -12,7 +12,10 @@ schema, behaviour), Added, Changed, Fixed, Security.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-20
+
 ### Upgrade notes
+- No database schema change, so you can roll back to 0.1.x by switching the binary back.
 - Building from source now needs Go 1.27.5 or newer (Go 1.21+ usually downloads it by
   itself, unless `GOTOOLCHAIN=local` is set). Release binaries and images need nothing new.
 - New Relic: priority `HIGH` now maps to `warning` instead of `error` (New Relic uses HIGH
