@@ -54,8 +54,9 @@ monitoring tool ──POST /hooks/{integration}/{token}──► parse (preset o
 - **Resolve notices:** one per person who was paged, on the first message channel that
   reached them (never by phone), plus one per Slack channel.
 - **Hourly cap** (`max_notifications_per_user_per_hour`): counts alert pages only. Over it,
-  follow-up pages wait (bundled) and the API shows why; a new incident's first page always
-  goes out.
+  follow-up pages wait (bundled) and the API shows why. A page about an incident that has
+  not reached that person yet always goes out: the first page, the next step after a failed
+  one, or an escalation to someone new.
 - **Slow providers** never hold up other people's pages or escalation: sends run in the
   background, and a page whose send was cut off by a crash is sent again.
 - **Heartbeats:** a cron job or backup that stops pinging opens an incident.
@@ -249,7 +250,7 @@ so you can stay on the one you run and move when it suits you.
 **Install a pinned version** (Linux amd64 shown; also `linux_arm64`, `darwin_amd64`, `darwin_arm64`):
 
 ```bash
-V=0.1.0
+V=0.1.2
 curl -fsSLO https://github.com/ashishvats056/pagerlite/releases/download/v$V/pagerlite_${V}_linux_amd64.tar.gz
 curl -fsSLO https://github.com/ashishvats056/pagerlite/releases/download/v$V/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS          # must print OK
@@ -262,7 +263,7 @@ pagerlite version
 Each version lives in its own folder (with its own README, SETUP and example config), and
 `/usr/local/bin/pagerlite` points at the one in use, so switching back is one command.
 
-**Docker:** pin an exact version (`ghcr.io/ashishvats056/pagerlite:0.1.0`), or a line
+**Docker:** pin an exact version (`ghcr.io/ashishvats056/pagerlite:0.1.2`), or a line
 (`:0.1`, which follows 0.1.x patches only). Avoid `:latest` in production: it moves to
 new minor versions.
 

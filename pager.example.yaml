@@ -10,7 +10,8 @@ server:
   watchdog_url: "${PAGER_WATCHDOG_URL}"   # e.g. a healthchecks.io ping URL; alerts you if the pager dies
   bundle_window: 30s                       # merge pages to one person within this window ("0s" = off)
   max_notifications_per_user_per_hour: 60  # alert pages only; over the cap, follow-up pages wait
-  #                                        # (bundled), never dropped; a new incident's first page always goes
+  #                                        # (bundled), never dropped; it never holds a page about an
+  #                                        # incident that has not reached that person yet
   ack_link_ttl: 72h
   ack_timeout: 4h                          # an acked alert that is still firing after this pages again ("0s" = never)
   retention_days: 30                       # resolved incidents are deleted after this

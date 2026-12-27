@@ -3,9 +3,11 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -160,6 +162,33 @@ func TestChangelogReady(t *testing.T) {
 	for _, f := range []string{"RELEASING.md", "LICENSE"} {
 		if _, err := os.Stat(filepath.Join("../..", f)); err != nil {
 			t.Errorf("%s is missing (releases ship it): %v", f, err)
+		}
+	}
+}
+
+// TestReadmePinsNewestRelease keeps the install commands from pointing at an
+// old version: the newest section in CHANGELOG.md is what README installs.
+func TestReadmePinsNewestRelease(t *testing.T) {
+	log, err := os.ReadFile("../../CHANGELOG.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var newest [3]int
+	for _, line := range strings.Split(string(log), "\n") {
+		var v [3]int
+		if n, _ := fmt.Sscanf(line, "## [%d.%d.%d]", &v[0], &v[1], &v[2]); n == 3 && slices.Compare(v[:], newest[:]) > 0 {
+			newest = v
+		}
+	}
+	minor := fmt.Sprintf("%d.%d", newest[0], newest[1])
+	exact := fmt.Sprintf("%s.%d", minor, newest[2])
+	for _, want := range []string{"\nV=" + exact, "pagerlite:" + exact + "`", "(`:" + minor + "`"} {
+		if !strings.Contains(string(readme), want) {
+			t.Errorf("README.md should install the newest release: %q not found", strings.TrimSpace(want))
 		}
 	}
 }

@@ -81,8 +81,10 @@ monitoring tool ──POST /hooks/{integration}/{token}──► ingest parser (
 - **bundling**: the first page to a person on a channel goes out at once; later ones within
   `bundle_window` wait and go out as one message with one link that covers them all.
 - **cap**: alert pages over `max_notifications_per_user_per_hour` wait a minute and retry,
-  bundled, with "delayed: hourly notification cap reached" in the API. The first page of a
-  new incident is never held, and resolved notices do not count.
+  bundled, with "delayed: hourly notification cap reached" in the API. A page is never
+  held while its incident has not reached that person yet (first page, fall-through after a
+  failed step, escalation to someone new); a team channel post does not count as reaching
+  them. Resolved notices do not count towards the cap.
 - **sending** runs in the background: each tick claims due notifications with a lease
   (`sendLease`) and starts one goroutine per person, so a slow provider never holds up
   escalation or other people. A send cut off by a crash becomes due again when the lease
@@ -120,12 +122,13 @@ monitoring tool ──POST /hooks/{integration}/{token}──► ingest parser (
 | No built-in WhatsApp call channel | Meta's Calling API needs per-user call permission and a WebRTC media session; too heavy for this design. Any provider API for it plugs in as `http`/`exec` |
 | Per-person bundling (30 s default) | alert storms become one call/message, not dozens |
 | Rate cap delays, never drops | a cap must not cause a missed page |
+| SQLite WAL with `synchronous=FULL` | a 2xx promises the alert is stored; NORMAL can lose the last commits in a power cut |
 | Last route must be a catch-all | no alert can be silently unrouted |
 | Ack link GET renders only; POST acts | chat apps prefetch links |
 | Ack link: ack is repeatable, resolve spends it; 72 h expiry | the link in the message keeps working for resolve, and a double tap is harmless; acking twice changes nothing |
 | Re-fire after exhaustion, severity rise or `ack_timeout` | a deduplicated alert must never go silent for good |
 | Sends in the background with a lease | one hung provider must not delay anyone else's page |
-| Cap holds follow-ups only | a busy hour must not hide a brand-new incident |
+| Cap holds only pages about incidents that already reached the person | a busy hour must not hide an incident from someone who has not heard of it |
 | Outbound watchdog ping | a dead pager otherwise fails silently |
 | SNS signatures not verified | the URL token authenticates; verification would add cert fetching; documented |
 

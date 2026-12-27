@@ -12,6 +12,20 @@ schema, behaviour), Added, Changed, Fixed, Security.
 
 ## [Unreleased]
 
+### Upgrade notes
+- No config or database schema change, so you can switch back to 0.1.2 at any time.
+- Each database write now waits for the disk. On a very slow disk, a webhook with hundreds
+  of alerts takes longer to answer.
+
+### Fixed
+- The hourly cap no longer holds a page about an incident that has not reached that person
+  yet. Before, someone at the cap got the next step after a failed one, or their first page
+  at a later level, only once the cap allowed it.
+- An alert answered with 2xx is now on disk before the answer goes out. Before, a power cut
+  or operating system crash could undo the last few.
+- README's install commands point at the current version instead of 0.1.0, whose default
+  WhatsApp API version Meta retires on 21 January 2027.
+
 ## [0.1.2] - 2026-12-11
 
 ### Upgrade notes

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"pagerlite/internal/config"
@@ -116,6 +117,7 @@ func (e *Engine) sendGroup(ctx context.Context, g group, now time.Time) error {
 	if err != nil || len(notes) == 0 {
 		return err
 	}
+	g.notes = notes // the cap looks only at pages still needed
 	ids := noteIDs(notes)
 	if wait, until, why, err := e.mustWait(ctx, cfg, g, now); err != nil || wait {
 		if err == nil {
@@ -180,7 +182,8 @@ func (e *Engine) stillNeeded(ctx context.Context, g group, now time.Time) ([]sto
 
 // mustWait applies bundling and the per-person hourly cap. Pages are delayed,
 // never dropped. Only alert pages open the bundle window and count towards
-// the cap, and the first page of a new incident is never held by the cap.
+// the cap, and the cap never holds a page about an incident that has not
+// reached this person yet.
 func (e *Engine) mustWait(ctx context.Context, cfg *config.Config, g group, now time.Time) (bool, time.Time, string, error) {
 	if window := cfg.Server.Bundle(); window > 0 {
 		last, ok, err := e.store.LastSend(ctx, g.user, g.channel, string(notify.KindAlert))
@@ -191,29 +194,52 @@ func (e *Engine) mustWait(ctx context.Context, cfg *config.Config, g group, now 
 			return true, last.Add(window), "", nil
 		}
 	}
-	if g.kind != string(notify.KindAlert) || hasFirstPage(g.notes) {
+	if g.kind != string(notify.KindAlert) || slices.ContainsFunc(g.notes, isOpeningPage) {
 		return false, now, "", nil
 	}
 	sent, err := e.store.SendsSince(ctx, g.user, string(notify.KindAlert), now.Add(-time.Hour))
-	if err != nil {
+	if err != nil || sent < cfg.Server.MaxPerUserPerHour {
 		return false, now, "", err
 	}
-	if sent >= cfg.Server.MaxPerUserPerHour {
-		e.log.Warn("hourly notification cap reached, delaying pages", "user", g.user)
-		return true, now.Add(time.Minute), "delayed: hourly notification cap reached", nil
+	if fresh, err := e.hasUnreached(ctx, cfg, g.notes); err != nil || fresh {
+		return false, now, "", err
 	}
-	return false, now, "", nil
+	e.log.Warn("hourly notification cap reached, delaying pages", "user", g.user)
+	return true, now.Add(time.Minute), "delayed: hourly notification cap reached", nil
 }
 
-// hasFirstPage reports whether any notification is an incident's very first
-// page to this person (first step, first level, first pass).
-func hasFirstPage(notes []store.Notification) bool {
+// isOpeningPage reports whether n is an incident's very first page (first
+// step, first level, first pass).
+func isOpeningPage(n store.Notification) bool { return n.Step == 0 && n.Level == 0 && n.Loop == 0 }
+
+// hasUnreached reports whether any notification is about an incident of
+// which no page has reached this person yet: an escalation to someone new,
+// or the fall-through after a failed step.
+func (e *Engine) hasUnreached(ctx context.Context, cfg *config.Config, notes []store.Notification) (bool, error) {
 	for _, n := range notes {
-		if n.Step == 0 && n.Level == 0 && n.Loop == 0 {
-			return true
+		via, err := e.store.AlertedVia(ctx, n.IncidentID)
+		if err != nil {
+			return false, err
+		}
+		if !alreadyReached(cfg, via, n) {
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
+}
+
+// alreadyReached reports whether an earlier page about n's incident got to
+// the same audience: the person, or the team channel. A team post is stored
+// under one targeted person's id but does not count as reaching them; nor
+// does a channel a reload has removed, which may have been a team channel.
+func alreadyReached(cfg *config.Config, via []store.Delivery, n store.Notification) bool {
+	if isTeamChannel(cfg, n.Channel) {
+		return slices.ContainsFunc(via, func(d store.Delivery) bool { return d.Channel == n.Channel })
+	}
+	return slices.ContainsFunc(via, func(d store.Delivery) bool {
+		_, known := cfg.Channels[d.Channel]
+		return d.UserID == n.UserID && known && !isTeamChannel(cfg, d.Channel)
+	})
 }
 
 func (e *Engine) buildMessage(ctx context.Context, cfg *config.Config, g group, notes []store.Notification,
