@@ -281,3 +281,17 @@ func TestReplaceLatestAndDeferReason(t *testing.T) {
 		t.Fatalf("a delay reason is cleared once sent: %+v", notes[0])
 	}
 }
+
+// A webhook is answered 2xx once its alert is committed, so a commit must
+// reach the disk: in WAL mode only synchronous=FULL (2) survives power loss.
+func TestCommitsSurvivePowerLoss(t *testing.T) {
+	s := open(t)
+	var mode string
+	if err := s.db.QueryRow(`PRAGMA journal_mode`).Scan(&mode); err != nil || mode != "wal" {
+		t.Fatalf("journal_mode = %q, %v", mode, err)
+	}
+	var sync int
+	if err := s.db.QueryRow(`PRAGMA synchronous`).Scan(&sync); err != nil || sync != 2 {
+		t.Fatalf("synchronous = %d, %v; want 2 (FULL)", sync, err)
+	}
+}

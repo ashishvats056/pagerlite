@@ -174,8 +174,9 @@ most) is killed. See [exec.go](internal/notify/exec.go).
   message with one link that covers them all.
 - **Cap:** `max_notifications_per_user_per_hour` (60 by default) counts alert pages only.
   Over it, follow-up pages wait a minute and try again, bundled, and the API shows
-  "delayed: hourly notification cap reached". The first page of a new incident is never
-  held, and resolved notices don't count.
+  "delayed: hourly notification cap reached". A page about an incident
+  that has not reached that person yet is never held: the first page, the next step after a
+  failed one, or an escalation to someone new. Resolved notices don't count.
 
 Nothing is dropped either way. The logic is in
 [engine/dispatch.go](internal/engine/dispatch.go).
@@ -196,8 +197,9 @@ in [README.md](README.md#api).
 **What are the delivery guarantees?**
 At least once. Sends are claimed with a lease, and a crash mid-send makes the page due
 again when the lease ends. Duplicates are accepted on purpose: a duplicate page is
-cheap, a missed page is not. Webhooks return 2xx only after the database commit, so the
-monitoring tool retries if pagerlite dies before saving.
+cheap, a missed page is not. Webhooks return 2xx only after the alert is committed and
+synced to disk, so the monitoring tool retries if pagerlite dies before saving, and a power
+cut cannot undo an alert that was already accepted.
 
 **What's the availability story? It's a single instance.**
 High availability is out of scope by design, because it's built for small orgs. There

@@ -21,7 +21,9 @@ Prepare the release of pagerlite v$ARGUMENTS by following RELEASING.md exactly.
 5. For a final version, move the `## [Unreleased]` entries into `## [$ARGUMENTS] - <today>`
    (keep an empty `## [Unreleased]`) and make sure **Upgrade notes** says what people must
    do: config changes, schema migration (and that a backup is made), behaviour changes.
-   Check with `sh scripts/release-notes.sh v$ARGUMENTS`. Commit `chore: release v$ARGUMENTS`.
+   Set the version in README.md's install commands ("Versions and upgrades").
+   Check with `sh scripts/release-notes.sh v$ARGUMENTS` and `go test ./cmd/pagerlite`
+   (it checks both files). Commit `chore: release v$ARGUMENTS`.
 6. Create the annotated tag locally: `git tag -a v$ARGUMENTS -m "pagerlite v$ARGUMENTS"`.
 7. **Stop and ask the maintainer** before any push. Show exactly what will be pushed:
    the branch with the release commit (`git push origin <branch> v$ARGUMENTS`), and for a

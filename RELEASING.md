@@ -78,9 +78,11 @@ outward-facing: an agent asks the maintainer before each push.
    (https://developers.facebook.com/docs/graph-api/changelog): if the default
    `notify.WhatsAppCloudAPIVersion` ends within a year, move it to a newer version in this
    release (and patch the supported lines), since orgs stay on a release for a long time.
-2. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` (keep a new
+2. For a final version (a release candidate keeps `## [Unreleased]` and the README version):
+   in `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` (keep a new
    empty `## [Unreleased]` above it). Fill in **Upgrade notes**: config changes, schema
-   migrations, behaviour changes. Commit: `chore: release vX.Y.Z`.
+   migrations, behaviour changes. Set the same version in the install commands of
+   `README.md` ("Versions and upgrades"; `go test ./cmd/pagerlite` checks it). Commit: `chore: release vX.Y.Z`.
 3. Optional but recommended for a minor or major: tag `vX.Y.Z-rc.1`, push the tag, and
    let orgs try it on a staging instance (see README). Fix, then `-rc.2`, and so on.
 4. Tag and push the release commit with its tag:
@@ -96,13 +98,15 @@ outward-facing: an agent asks the maintainer before each push.
 ```bash
 git switch release-0.1
 git cherry-pick -x <sha-from-master>
-# CHANGELOG.md on this branch: add "## [0.1.4] - date" with the fix
+# CHANGELOG.md on this branch: add "## [0.1.4] - date" with the fix;
+# README.md: set 0.1.4 in the install commands
 make lint test release-test drill
 git commit -am "chore: release v0.1.4"
 git tag -a v0.1.4 -m "pagerlite v0.1.4" && git push origin release-0.1 v0.1.4
 ```
 
-Then add the same changelog entry to `master` so the full history lives there too.
+Then add the same changelog entry to `master` so the full history lives there too. If it
+is now the newest version there, set it in `README.md` as well.
 
 Releasing several versions at once (for example a patch on two lines): push the tags
 a minute or two apart; each run promotes itself correctly whatever order they finish in.

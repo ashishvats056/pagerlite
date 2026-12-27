@@ -66,7 +66,8 @@ Say Grafana sees "payments-db CPU 98%".
    goroutine per person, so a slow provider never holds up anyone else.
    - **Bundling:** if five alerts hit the same person within 30 seconds, they get one
      message with one link.
-   - **Hourly cap:** if a person hits it, pages are **delayed, never dropped**.
+   - **Hourly cap:** if a person hits it, pages are **delayed, never dropped**. The cap
+     never holds a page about an incident that has not reached them yet.
 7. **Failure handling.** If the WhatsApp API errors, pagerlite retries after 10 s and
    30 s. If it still fails, the person's next step (the call) is made **now**, and the
    call says "WhatsApp delivery failed". If every page at a level failed, the next level
