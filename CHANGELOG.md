@@ -12,6 +12,8 @@ schema, behaviour), Added, Changed, Fixed, Security.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-28
+
 ### Upgrade notes
 - No config or database schema change, so you can switch back to 0.2.0 at any time.
 - Each database write now waits for the disk. On a very slow disk, a webhook with hundreds
