@@ -2,7 +2,7 @@
 # (includes CA certificates and time zone data). Final image is the binary plus about 2 MB.
 # The build stage runs on the builder's own platform and cross-compiles
 # (fast; no emulation when building the arm64 image on an amd64 machine).
-FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

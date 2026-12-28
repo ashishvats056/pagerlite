@@ -16,6 +16,12 @@ schema, behaviour), Added, Changed, Fixed, Security.
 - No config or database schema change, so you can switch back to 0.1.2 at any time.
 - Each database write now waits for the disk. On a very slow disk, a webhook with hundreds
   of alerts takes longer to answer.
+- Building from source now needs Go 1.27.5 or newer (Go 1.21+ usually downloads it by
+  itself, unless `GOTOOLCHAIN=local` is set). Release binaries and images need nothing new.
+- Not fixed on this line, because the fix changes which alerts share an incident: CloudWatch
+  alarms that notify per contributor still open one incident for the whole alarm, and
+  UptimeRobot certificate and domain expiry alerts still share the monitor's down/up
+  incident. If you use either, move to 0.2.x.
 
 ### Fixed
 - The hourly cap no longer holds a page about an incident that has not reached that person
@@ -31,6 +37,10 @@ schema, behaviour), Added, Changed, Fixed, Security.
   everyone again when the alert fires again; it follows `ack_timeout` like any other ack.
 - README's install commands point at the current version instead of 0.1.0, whose default
   WhatsApp API version Meta retires on 21 January 2027.
+
+### Security
+- Built with Go 1.27.5 (was 1.25.3, a line that no longer gets security fixes), which
+  fixes known vulnerabilities in the Go standard library, some of them in the web server.
 
 ## [0.1.2] - 2026-12-11
 
