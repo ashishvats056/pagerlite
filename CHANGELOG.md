@@ -71,6 +71,40 @@ schema, behaviour), Added, Changed, Fixed, Security.
 - Built with Go 1.27.5 (was 1.25.3, a line that no longer gets security fixes) and
   modernc.org/sqlite 1.64.0 (was 1.34.5). CI now runs govulncheck on every push.
 
+## [0.1.3] - 2026-12-28
+
+### Upgrade notes
+- No config or database schema change, so you can switch back to 0.1.2 at any time.
+- Each database write now waits for the disk. On a very slow disk, a webhook with hundreds
+  of alerts takes longer to answer.
+- Building from source now needs Go 1.27.5 or newer (Go 1.21+ usually downloads it by
+  itself, unless `GOTOOLCHAIN=local` is set). Images and Linux binaries need nothing new; the macOS
+  binaries now need macOS 13 or newer (was 12).
+- Not fixed on this line, because the fix changes which alerts share an incident: CloudWatch
+  alarms that notify per contributor still open one incident for the whole alarm, and one
+  contributor recovering resolves it while others may still be in ALARM. UptimeRobot
+  certificate and domain expiry alerts still share the monitor's down/up incident. If you
+  use either, move to 0.2.x.
+
+### Fixed
+- The hourly cap no longer holds a page about an incident that has not reached that person
+  yet. Before, someone at the cap got the next step after a failed one, or their first page
+  at a later level, only once the cap allowed it.
+- An alert answered with 2xx is now on disk before the answer goes out. Before, a power cut
+  or operating system crash could undo the last few.
+- A webhook request with more than 500 alerts is no longer rejected (Alertmanager does
+  not retry a 400, so nobody was paged): the first 500 are handled and one more incident,
+  labelled `pagerlite: overflow`, pages about the firing alerts left out, at their highest
+  severity.
+- An incident acknowledged after its escalation ran out no longer reopens and pages
+  everyone again when the alert fires again; it follows `ack_timeout` like any other ack.
+- README's install commands point at the current version instead of 0.1.0, whose default
+  WhatsApp API version Meta retires on 21 January 2027.
+
+### Security
+- Built with Go 1.27.5 (was 1.25.3, a line that no longer gets security fixes), which
+  fixes known vulnerabilities in the Go standard library, some of them in the web server.
+
 ## [0.1.2] - 2026-12-11
 
 ### Upgrade notes
